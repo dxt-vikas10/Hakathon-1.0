@@ -1,0 +1,15 @@
+{
+  "name": "swapnexus-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "REST API, SQLite persistence, and simulation engine for SwapNexus AI",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js"
+  }
+}
