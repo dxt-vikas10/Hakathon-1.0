@@ -1,5 +1,8 @@
 import http from 'node:http';
 import {
+    createSimulationApi
+} from './digitalTwin/simulationApi.js';
+import {
     getMLForecast,
     getMLMetrics,
     getMLHealth
@@ -95,7 +98,15 @@ async function readJsonBody(req) {
  * Create the SwapNexus HTTP application with lifecycle controls.
  * @param {{ db: import('./db/database.js').SwapDatabase, config: ReturnType<import('./config.js').getConfig> }} deps
  */
-export function createApp({ db, config }) {
+  export function createApp({
+
+    db,
+
+    config,
+
+    simulationApi = createSimulationApi()
+
+  }) {
   /** @type {NodeJS.Timeout | null} */
   let tickTimer = null;
 
@@ -118,6 +129,43 @@ export function createApp({ db, config }) {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
       const method = req.method || 'GET';
+      // ====================================
+// ADVANCED DIGITAL TWIN SIMULATION API
+// ====================================
+
+if (
+    pathname === '/simulation' ||
+    pathname.startsWith('/simulation/')
+) {
+
+    const body =
+        pathname === '/simulation/run' &&
+        method === 'POST'
+
+            ? await readJsonBody(req)
+
+            : {};
+
+    const result = await simulationApi(
+        method,
+        pathname,
+        body
+    );
+
+    if (result.allow) {
+
+        res.setHeader('Allow', result.allow);
+
+    }
+
+    return sendJson(
+        res,
+        result.status,
+        result.data,
+        corsHeaders
+    );
+
+}
 
       if (pathname === '/' && method === 'GET') {
         return sendJson(res, 200, {
@@ -137,7 +185,14 @@ export function createApp({ db, config }) {
             'GET /forecast',
             'POST /simulate',
             'GET /routes',
-            'GET /events'
+            'GET /events',
+            'GET /ml/health',
+            'GET /ml/forecast',
+            'GET /ml/metrics',
+            'GET /simulation/health',
+            'GET /simulation/stations',
+            'GET /simulation/scenarios',
+            'POST /simulation/run'
           ],
           timestamp: Date.now()
         }, corsHeaders);

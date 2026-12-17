@@ -1,4 +1,9 @@
 import { DigitalTwinEngine } from "./engine.js";
+import {
+    summarizeSimulation
+} from "./metrics.js";
+
+
 
 
 const engine = new DigitalTwinEngine({
@@ -156,3 +161,11 @@ console.table(
 
 
 console.log("\nSimulation completed successfully.");
+console.log("\n================================");
+console.log("ADVANCED PERFORMANCE METRICS");
+console.log("================================\n");
+
+const advancedMetrics =
+    summarizeSimulation(result);
+
+console.table(advancedMetrics);
