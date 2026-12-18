@@ -118,3 +118,11 @@ time, or field effectiveness is modeled. The forecast data is synthetic.
 
 Run `npm test` to verify plan replay, feasibility, paired seeded benchmarks,
 disruptions, API validation and error responses using deterministic forecast fixtures.
+
+## Predictive operations intelligence
+
+`POST /decisions/review` performs forecast-conditional, paired synthetic risk
+analysis and explainable virtual allocation review. It accepts optimization
+request fields plus `queueThreshold` (positive integer 1–100, default 2).
+Default trial count: 10. See [Phase 6 methodology and API](../docs/DECISION_INTELLIGENCE.md).
+No live inventory changes, calibrated risk predictions, or background alerts.

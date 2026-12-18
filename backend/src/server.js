@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createOptimizationApi } from './optimization/optimizationApi.js';
+import { createDecisionApi } from './decisionIntelligence/api.js';
 import {
     createSimulationApi
 } from './digitalTwin/simulationApi.js';
@@ -107,7 +108,9 @@ async function readJsonBody(req) {
 
     simulationApi = createSimulationApi(),
 
-    optimizationApi = createOptimizationApi()
+    optimizationApi = createOptimizationApi(),
+
+    decisionApi = createDecisionApi()
 
   }) {
   /** @type {NodeJS.Timeout | null} */
@@ -132,6 +135,14 @@ async function readJsonBody(req) {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
       const method = req.method || 'GET';
+      if (pathname === '/decisions' || pathname.startsWith('/decisions/')) {
+        const body = pathname === '/decisions/review' && method === 'POST'
+          ? await readJsonBody(req) : {};
+        const result = await decisionApi(method, pathname, body);
+        if (result.allow) res.setHeader('Allow', result.allow);
+        return sendJson(res, result.status, result.data, corsHeaders);
+      }
+
       if (pathname === '/optimization' || pathname.startsWith('/optimization/')) {
         const body = pathname === '/optimization/run' && method === 'POST'
           ? await readJsonBody(req) : {};
@@ -196,6 +207,7 @@ if (
             'GET /forecast',
             'POST /simulate',
             'POST /optimization/run',
+            'POST /decisions/review',
             'GET /routes',
             'GET /events',
             'GET /ml/health',

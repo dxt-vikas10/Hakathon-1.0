@@ -29,17 +29,19 @@ export function generateSharedArrivals(forecasts, seed) {
     return forecasts.flatMap(forecast => generator.generateFromForecast(forecast, 0));
 }
 
-function runPolicy(stations, disruptions, seed, arrivals, minutes) {
+function runPolicy(stations, disruptions, seed, arrivals, minutes, captureStationHistory) {
     const engine = new DigitalTwinEngine({ stations, seed, disruptions });
     engine.scheduleArrivals(arrivals);
-    return engine.run(minutes);
+    return engine.run(minutes, { captureStationHistory });
 }
 
-export function evaluatePolicies({ problem, plan, forecasts, disruptions, minutes, seed }) {
+export function evaluatePolicies({
+    problem, plan, forecasts, disruptions, minutes, seed, captureStationHistory = false
+}) {
     const arrivals = generateSharedArrivals(forecasts, seed);
-    const baseline = runPolicy(problem.stations, disruptions, seed, arrivals, minutes);
+    const baseline = runPolicy(problem.stations, disruptions, seed, arrivals, minutes, captureStationHistory);
     const optimized = runPolicy(
-        plan.optimized.allocation.stations, disruptions, seed, arrivals, minutes
+        plan.optimized.allocation.stations, disruptions, seed, arrivals, minutes, captureStationHistory
     );
     const comparison = compareSimulations(baseline, optimized);
     const reference = operationalObjective(comparison.reference);
@@ -55,11 +57,14 @@ export function evaluatePolicies({ problem, plan, forecasts, disruptions, minute
         baseline: comparison.reference,
         optimized: comparison.candidate,
         improvements: comparison.improvements,
-        finalStations: { baseline: baseline.stations, optimized: optimized.stations }
+        finalStations: { baseline: baseline.stations, optimized: optimized.stations },
+        ...(captureStationHistory ? {
+            stationHistory: { baseline: baseline.stationHistory, optimized: optimized.stationHistory }
+        } : {})
     };
 }
 
-function aggregateTrials(results) {
+export function aggregateTrials(results) {
     const sums = policy => results.reduce((sum, result) => {
         const values = operationalObjective(result[policy]);
         return sum.map((value, i) => value + values[i]);
@@ -88,14 +93,11 @@ function aggregateTrials(results) {
     };
 }
 
-/** Forecast-based candidate; paired synthetic simulations, not live operations. */
-export async function runLiveOptimization({
+/** Prepare a single validated forecast snapshot and initial virtual allocation. */
+export async function prepareOptimizationExperiment({
     stations, minutes = 60, seed = 42, disruptions = [],
-    maxTransfers = 3, trials = 3, forecastProvider
+    maxTransfers = 3, forecastProvider
 }) {
-    if (!Number.isSafeInteger(trials) || trials < 1 || trials > 10) {
-        throw new Error("Trials must be between 1 and 10");
-    }
     if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
         throw new Error("Invalid random seed");
     }
@@ -112,6 +114,21 @@ export async function runLiveOptimization({
     ]));
     // Only forecast expectations determine the plan, not sampled arrivals.
     const plan = optimizeAllocation(problem, demandByStation);
+    return { problem, forecasts, adjusted, demandByStation, plan };
+}
+
+/** Forecast-based candidate; paired synthetic simulations, not live operations. */
+export async function runLiveOptimization({
+    stations, minutes = 60, seed = 42, disruptions = [],
+    maxTransfers = 3, trials = 3, forecastProvider
+}) {
+    if (!Number.isSafeInteger(trials) || trials < 1 || trials > 10) {
+        throw new Error("Trials must be between 1 and 10");
+    }
+    const { problem, forecasts, adjusted, demandByStation, plan } =
+        await prepareOptimizationExperiment({
+            stations, minutes, seed, disruptions, maxTransfers, forecastProvider
+        });
     const results = Array.from({ length: trials }, (_, i) => evaluatePolicies({
         problem, plan, forecasts: adjusted, disruptions, minutes,
         seed: (seed + i) >>> 0

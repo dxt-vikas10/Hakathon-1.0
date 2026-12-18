@@ -249,3 +249,6 @@
         min-width: 320px;
     }
 }
+/* Keep the expanded workspace navigation reachable on short screens. */
+.sidebar{overflow-y:auto}
+.sidebar nav{flex-shrink:0}
