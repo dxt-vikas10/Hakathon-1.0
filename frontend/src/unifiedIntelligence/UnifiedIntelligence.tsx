@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, BatteryCharging, BrainCircuit, Navigation } from 'lucide-react';
 import { runUnifiedReview, type UnifiedRequest, type UnifiedResult } from './client';
+import RoutingMap from '../intelligentRouting/RoutingMap';
 import './unified.css';
 
 const localities=[{id:'S01',name:'Connaught Place',lat:28.6328,lon:77.2197},
@@ -12,6 +13,10 @@ function Review({result}:{result:UnifiedResult}) {
     const {decision,routing,forecast,selectedPolicy}=result;
     const network=decision.recommendations.network;
     const chosen=selectedPolicy==='optimized'?'Candidate allocation':'Baseline allocation';
+    const candidates=[...(routing.selected.recommended?[routing.selected.recommended]:[]),...routing.selected.alternatives];
+    const destination=routing.evaluation
+        ?candidates.find(c=>c.stationId===routing.evaluation?.activeStationId)
+        :routing.selected.recommended??undefined;
     return <div className="ui-results">
         <section className="panel">
             <h2><BrainCircuit size={19}/> Shared forecast snapshot</h2>
@@ -48,6 +53,7 @@ function Review({result}:{result:UnifiedResult}) {
             {routing.evaluation&&<p role="status"><strong>{routing.evaluation.action==='reroute'?'Suggest reroute':routing.evaluation.action==='keep'?'Retain destination':'No eligible alternative'}:</strong> {label(routing.evaluation.activeStationId)} · {routing.evaluation.reason.replaceAll('-',' ')}</p>}
             <p className="muted">The route recommendation is advisory and uses the initial virtual allocation; routing benefits were not included in the paired benchmark.</p>
         </section>
+        <RoutingMap candidates={candidates} origin={routing.origin} target={destination}/>
         <section className="panel"><h2>Review limitations</h2><ul className="ui-limit">{result.limitations.map(s=><li key={s}>{s}</li>)}</ul></section>
     </div>;
 }

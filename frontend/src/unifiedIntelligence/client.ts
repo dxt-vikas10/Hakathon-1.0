@@ -1,7 +1,7 @@
 import { apiFetch } from '../auth/client';
 import type { DecisionRequest, DecisionResponse } from '../decisionIntelligence/client';
 import type { Candidate, RoutingResult } from '../intelligentRouting/client';
-import type { Coordinate } from '../geospatial/model';
+import {validCoordinate, type Coordinate} from '../geospatial/model';
 
 export type UnifiedRequest = DecisionRequest & {routing:{
     origin:Coordinate; radiusKm:number; maxQueueMinutes:number; currentStationId:string|null;
@@ -22,7 +22,7 @@ export type UnifiedResult = {
 };
 const finite = (v:unknown):v is number => typeof v==='number' && Number.isFinite(v);
 function validCandidate(v:UnifiedCandidate|null) {
-    return !!v && typeof v.stationId==='string' && typeof v.name==='string' &&
+    return !!v && typeof v.stationId==='string' && typeof v.name==='string' && validCoordinate(v.coordinate) &&
         [v.score,v.charged,v.etaMinutes,v.simulatedRisk].every(finite);
 }
 function validRanking(r:Ranking|undefined) {
@@ -52,7 +52,7 @@ export async function runUnifiedReview(request:UnifiedRequest, signal:AbortSigna
         !decision.benchmark?.baseline||!decision.benchmark?.optimized||
         !finite(decision.benchmark.baseline.served)||!finite(decision.benchmark.optimized.served)||
         !decision.recommendations?.network||!Array.isArray(decision.recommendations.network.transfers)||
-        !validRanking(d.routing?.baseline)||!validRanking(d.routing?.selected)||
+        !validCoordinate(d.routing?.origin)||!validRanking(d.routing?.baseline)||!validRanking(d.routing?.selected)||
         (request.routing.currentStationId!==null&&!['keep','reroute','no-alternative'].includes(d.routing?.evaluation?.action??''))||
         !Array.isArray(d.limitations)||!d.limitations.every(s=>typeof s==='string')) throw new Error('Invalid unified review response');
     return d;
