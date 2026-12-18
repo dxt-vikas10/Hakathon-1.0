@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createOptimizationApi } from './optimization/optimizationApi.js';
 import {
     createSimulationApi
 } from './digitalTwin/simulationApi.js';
@@ -104,7 +105,9 @@ async function readJsonBody(req) {
 
     config,
 
-    simulationApi = createSimulationApi()
+    simulationApi = createSimulationApi(),
+
+    optimizationApi = createOptimizationApi()
 
   }) {
   /** @type {NodeJS.Timeout | null} */
@@ -129,6 +132,14 @@ async function readJsonBody(req) {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
       const method = req.method || 'GET';
+      if (pathname === '/optimization' || pathname.startsWith('/optimization/')) {
+        const body = pathname === '/optimization/run' && method === 'POST'
+          ? await readJsonBody(req) : {};
+        const result = await optimizationApi(method, pathname, body);
+        if (result.allow) res.setHeader('Allow', result.allow);
+        return sendJson(res, result.status, result.data, corsHeaders);
+      }
+
       // ====================================
 // ADVANCED DIGITAL TWIN SIMULATION API
 // ====================================
@@ -184,6 +195,7 @@ if (
             'GET /alerts',
             'GET /forecast',
             'POST /simulate',
+            'POST /optimization/run',
             'GET /routes',
             'GET /events',
             'GET /ml/health',
