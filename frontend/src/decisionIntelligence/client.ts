@@ -95,7 +95,7 @@ export interface DecisionResponse {
     }>;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+import { apiFetch } from "../auth/client";
 const validNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 function validEvidence(value: unknown): value is RiskEvidence {
     const e = value as Partial<RiskEvidence> | null;
@@ -109,7 +109,7 @@ function validEvidence(value: unknown): value is RiskEvidence {
 /** Keep the UI from interpreting an invalid response as a zero-risk result. */
 export async function runDecisionReview(body: DecisionRequest, signal?: AbortSignal): Promise<DecisionResponse> {
     const timeout = AbortSignal.timeout(20000);
-    const response = await fetch(`${API_BASE}/decisions/review`, {
+    const response = await apiFetch("/decisions/review", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout

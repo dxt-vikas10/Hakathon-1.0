@@ -1,4 +1,5 @@
 import type { AdvancedMetrics, SimulationRequest, VirtualStation } from "./simulation";
+import { apiFetch } from "../auth/client";
 
 export interface OptimizationRequest extends SimulationRequest {
     maxTransfers: number;
@@ -70,14 +71,11 @@ export interface OptimizationResponse {
     };
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000")
-    .replace(/\/+$/, "");
-
 export async function runOptimization(
     body: OptimizationRequest, signal?: AbortSignal
 ): Promise<OptimizationResponse> {
     const timeout = AbortSignal.timeout(20000);
-    const response = await fetch(`${API_BASE}/optimization/run`, {
+    const response = await apiFetch("/optimization/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

@@ -46,6 +46,8 @@ export function getConfig(env = process.env) {
     host: env.HOST || '127.0.0.1',
     port: Number.isFinite(port) && port >= 0 ? port : 8000,
     corsOrigin: env.CORS_ORIGIN || '*',
+    authAllowedOrigins: env.AUTH_ALLOWED_ORIGINS,
+    authSecureCookie: env.NODE_ENV === 'production' || env.AUTH_SECURE_COOKIE === 'true',
     dbPath,
     autoTick: (env.AUTO_TICK ?? 'true').toLowerCase() !== 'false',
     simulationIntervalMs: Number.isFinite(intervalMs) && intervalMs >= 250 ? intervalMs : 4000

@@ -1,7 +1,4 @@
-const API_BASE = (
-    import.meta.env.VITE_API_BASE_URL ||
-    "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
+import { apiFetch } from '../auth/client';
 
 
 export type ForecastDuration = 30 | 60 | 120;
@@ -49,8 +46,8 @@ async function request<T>(
 
     const timeout = AbortSignal.timeout(8000);
 
-    const response = await fetch(
-        `${API_BASE}${endpoint}`,
+    const response = await apiFetch(
+        endpoint,
         {
             signal: signal
                 ? AbortSignal.any([signal, timeout])
