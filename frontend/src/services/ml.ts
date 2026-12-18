@@ -36,6 +36,11 @@ export interface MLMetricsResponse {
     };
 
     outperforms_baseline: boolean;
+    evaluation?: {
+        holdout_rows: number;
+        original_random_forest_holdout: { mae: number };
+        validation_candidates: { model: string; validation_mae: number }[];
+    } | null;
 }
 
 

@@ -442,10 +442,35 @@ export default function MLForecast() {
                         <div className="ml-comparison">
 
                             {metrics.outperforms_baseline
-                                ? "Random Forest outperforms the historical baseline."
-                                : "Historical baseline currently performs equally well or better. Random Forest remains experimental."}
+                                ? "The selected model outperforms the historical baseline on the held-out synthetic period."
+                                : "The selected model does not outperform the historical baseline on the held-out synthetic period."}
 
                         </div>
+
+                        {metrics.evaluation && (
+                            <div className="ml-validation">
+                                <h4>Chronological model evaluation</h4>
+                                <p className="muted">
+                                    Selected using expanding-window validation; the final
+                                    holdout was not used for model selection.
+                                </p>
+                                <div className="detail-row">
+                                    <span>Original Random Forest holdout MAE</span>
+                                    <strong>{metrics.evaluation.original_random_forest_holdout.mae.toFixed(4)}</strong>
+                                </div>
+                                <div className="detail-row">
+                                    <span>Held-out records</span>
+                                    <strong>{metrics.evaluation.holdout_rows.toLocaleString()}</strong>
+                                </div>
+                                <h4>Validation MAE by candidate (lower is better)</h4>
+                                {metrics.evaluation.validation_candidates.map(candidate => (
+                                    <div className="detail-row" key={candidate.model}>
+                                        <span>{candidate.model}{candidate.model === metrics.model ? " · selected" : ""}</span>
+                                        <strong>{candidate.validation_mae.toFixed(4)}</strong>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
 
                     </div>
 

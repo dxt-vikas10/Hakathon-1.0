@@ -40,6 +40,7 @@ metrics = artifact["metrics"]
 station_ids = artifact["station_ids"]
 
 model_name = artifact["model_name"]
+model_features = artifact.get("features", FEATURES)
 
 
 # ==========================================
@@ -96,6 +97,7 @@ def get_metrics():
         "model": model_name,
         "data_source": "synthetic",
         "metrics": metrics,
+        "evaluation": artifact.get("evaluation"),
         "outperforms_baseline": (
             metrics["mae"] < metrics["baseline_mae"]
         )
@@ -172,7 +174,7 @@ def predict(
 
     df = create_features(df)
 
-    X = df[FEATURES]
+    X = df[model_features]
 
     # Run trained model
 
