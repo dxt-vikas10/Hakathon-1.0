@@ -326,7 +326,7 @@ export class DigitalTwinEngine {
 
     // Execute a complete simulation
 
-    run(durationMinutes = 60) {
+    run(durationMinutes = 60, { captureStationHistory = false } = {}) {
 
         if (
             !Number.isSafeInteger(durationMinutes) ||
@@ -340,6 +340,11 @@ export class DigitalTwinEngine {
             throw new Error("Simulation already started");
         }
 
+        if (typeof captureStationHistory !== "boolean") {
+            throw new Error("Invalid station history option");
+        }
+
+        const stationHistory = captureStationHistory ? [] : null;
         this.started = true;
 
         this.clock.start();
@@ -352,6 +357,25 @@ export class DigitalTwinEngine {
                 i++
             ) {
                 this.processMinute();
+
+                // Opt-in, read-only observations after all minute events.
+                if (stationHistory) {
+                    stationHistory.push({
+                        minute: i,
+                        stations: Array.from(this.stations.values(), ({ station, queue }) => {
+                            const inventory = station.getInventory();
+                            const { waiting, served, expired } = queue.getState();
+                            return {
+                                stationId: station.id,
+                                online: station.online,
+                                charged: inventory.charged,
+                                depleted: inventory.depleted,
+                                charging: inventory.charging,
+                                waiting, served, expired
+                            };
+                        })
+                    });
+                }
             }
 
         } finally {
@@ -360,7 +384,8 @@ export class DigitalTwinEngine {
 
         }
 
-        return this.getResult();
+        const result = this.getResult();
+        return stationHistory ? { ...result, stationHistory } : result;
     }
 
 

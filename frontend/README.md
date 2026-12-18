@@ -65,3 +65,12 @@ exchange plan is virtual and does not calculate routes or real transport costs.
 
 `npm test` runs the component and service tests (including request configuration,
 stale result clearing, backend errors and malformed responses).
+
+## Operations intelligence
+
+With the Python and Node services running, open **Operations intelligence**.
+Configure the virtual network and generate a risk review. The UI shows
+prioritized baseline alerts, candidate risk frequencies, evaluated redistribution
+trade-offs, and per-seed evidence. Station advisories are not separately
+evaluated; no automatic dispatch or route changes occur.
+See [Phase 6 documentation](../docs/DECISION_INTELLIGENCE.md).

@@ -2,6 +2,7 @@ import http from 'node:http';
 import { AuthStore, AuthError } from './auth/store.js';
 import { createAuthApi, allowedRole } from './auth/api.js';
 import { createOptimizationApi } from './optimization/optimizationApi.js';
+import { createDecisionApi } from './decisionIntelligence/api.js';
 import {
     createSimulationApi
 } from './digitalTwin/simulationApi.js';
@@ -111,7 +112,9 @@ async function readJsonBody(req) {
     authRequired = false,
     mlHealth,
 
-    optimizationApi = createOptimizationApi()
+    optimizationApi = createOptimizationApi(),
+
+    decisionApi = createDecisionApi()
 
   }) {
   /** @type {NodeJS.Timeout | null} */
@@ -154,6 +157,14 @@ async function readJsonBody(req) {
         if (!auth.user(req)) throw new AuthError(401,'Sign in required.');
         return sendJson(res,200,await auth.serviceStatus(),corsHeaders);
       }
+      if (pathname === '/decisions' || pathname.startsWith('/decisions/')) {
+        const body = pathname === '/decisions/review' && method === 'POST'
+          ? await readJsonBody(req) : {};
+        const result = await decisionApi(method, pathname, body);
+        if (result.allow) res.setHeader('Allow', result.allow);
+        return sendJson(res, result.status, result.data, corsHeaders);
+      }
+
       if (pathname === '/optimization' || pathname.startsWith('/optimization/')) {
         const body = pathname === '/optimization/run' && method === 'POST'
           ? await readJsonBody(req) : {};
@@ -162,10 +173,8 @@ async function readJsonBody(req) {
         return sendJson(res, result.status, result.data, corsHeaders);
       }
 
-      // ====================================
-// ADVANCED DIGITAL TWIN SIMULATION API
-// ====================================
-
+      // =============================// ADVANCED DIGITAL TWIN SIMULATION API
+// =============================
 if (
     pathname === '/simulation' ||
     pathname.startsWith('/simulation/')
@@ -218,6 +227,7 @@ if (
             'GET /forecast',
             'POST /simulate',
             'POST /optimization/run',
+            'POST /decisions/review',
             'GET /routes',
             'GET /events',
             'GET /ml/health',
@@ -351,10 +361,8 @@ if (
           alerts
         }, corsHeaders);
       }
-            // ====================================
-      // MACHINE LEARNING FORECAST API
-      // ====================================
-
+            // =============================      // MACHINE LEARNING FORECAST API
+      // =============================
       if (
         pathname === '/ml/forecast' &&
         method === 'GET'
@@ -402,10 +410,8 @@ if (
       }
 
 
-      // ====================================
-      // ML MODEL PERFORMANCE API
-      // ====================================
-
+      // =============================      // ML MODEL PERFORMANCE API
+      // =============================
       if (
         pathname === '/ml/metrics' &&
         method === 'GET'
@@ -433,10 +439,8 @@ if (
       }
 
 
-      // ====================================
-      // ML SERVICE HEALTH API
-      // ====================================
-
+      // =============================      // ML SERVICE HEALTH API
+      // =============================
       if (
         pathname === '/ml/health' &&
         method === 'GET'

@@ -10,7 +10,7 @@ export function allowedRole(user, method, path) {
   if (user.role === 'operator') {
     if (method === 'GET') return ['/network','/network/summary','/stations','/routes','/alerts','/service-status','/events','/forecast','/ml/health','/ml/forecast','/ml/metrics','/simulation/health','/simulation/stations','/simulation/scenarios'].includes(path) || /^\/stations\/[^/]+$/.test(path);
     if (method === 'PATCH') return /^\/stations\/[^/]+$/.test(path) && path !== '/stations/reset';
-    return method === 'POST' && (['/simulate','/simulation/run','/optimization/run'].includes(path) || /^\/stations\/[^/]+\/swap$/.test(path));
+    return method === 'POST' && (['/simulate','/simulation/run','/optimization/run','/decisions/review'].includes(path) || /^\/stations\/[^/]+\/swap$/.test(path));
   }
   return method === 'GET' && (['/network','/network/summary','/stations','/routes','/alerts','/service-status'].includes(path) || /^\/stations\/[^/]+$/.test(path));
 }
