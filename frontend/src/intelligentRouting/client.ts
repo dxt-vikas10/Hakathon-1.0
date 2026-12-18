@@ -1,5 +1,5 @@
 import { apiFetch } from '../auth/client';
-import type { Coordinate } from '../geospatial/model';
+import {validCoordinate, type Coordinate} from '../geospatial/model';
 
 export type Journey = {stationId:string;rerouteCount:number;lastRerouteAt:number|null};
 export type RoutingRequest = {origin:Coordinate;radiusKm:number;maxQueueMinutes:number;journey?:Journey};
@@ -20,7 +20,7 @@ export type RoutingResult = {
 };
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 function validCandidate(r:Candidate|null) {
-  return !!r&&typeof r.stationId==='string'&&typeof r.name==='string'&&
+  return !!r&&typeof r.stationId==='string'&&typeof r.name==='string'&&validCoordinate(r.coordinate)&&
     [r.charged,r.capacity,r.queue,r.distanceKm,r.etaMinutes,r.queueMinutes,r.score].every(finite)&&
     (r.projectedChargedAtArrival===null||finite(r.projectedChargedAtArrival))&&
     ['synthetic','unavailable'].includes(r.forecastStatus)&&['low','watch','high','unknown'].includes(r.riskLevel)&&

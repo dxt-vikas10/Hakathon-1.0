@@ -3,6 +3,7 @@ import { Navigation, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react
 import { locateStations, DEFAULT_CENTER } from '../geospatial/model';
 import type { Station } from '../services/network';
 import { fetchRouting, type Candidate, type Journey, type RoutingResult } from './client';
+import RoutingMap from './RoutingMap';
 import './routing.css';
 
 const reasons:Record<string,string>={
@@ -36,6 +37,7 @@ export default function IntelligentRouting({stations}:{stations:Station[]}) {
   const [radius,setRadius]=useState(20);
   const [maxQueue,setMaxQueue]=useState(30);
   const [result,setResult]=useState<RoutingResult|null>(null);
+  const [resultOrigin,setResultOrigin]=useState<{lat:number;lon:number}|null>(null);
   const [journey,setJourney]=useState<Journey>();
   const [monitor,setMonitor]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -44,7 +46,7 @@ export default function IntelligentRouting({stations}:{stations:Station[]}) {
   const origin=mapped.find(s=>s.id===originId)?.coordinate??DEFAULT_CENTER;
   function reset() {
     request.current?.abort();request.current=null;
-    setBusy(false);setResult(null);setJourney(undefined);setMonitor(false);setError('');
+    setBusy(false);setResult(null);setResultOrigin(null);setJourney(undefined);setMonitor(false);setError('');
   }
   useEffect(()=>()=>request.current?.abort(),[]);
   async function evaluate(reassess=false) {
@@ -53,7 +55,7 @@ export default function IntelligentRouting({stations}:{stations:Station[]}) {
     try {
       const next=await fetchRouting({origin,radiusKm:radius,maxQueueMinutes:maxQueue,...(reassess&&journey?{journey}:{})},controller.signal);
       if(controller.signal.aborted)return;
-      setResult(next);
+      setResultOrigin(origin);setResult(next);
       if(next.evaluation) {
         if(next.evaluation.activeStationId) setJourney(next.evaluation.journey);
         else {setJourney(undefined);setMonitor(false);}
@@ -70,9 +72,19 @@ export default function IntelligentRouting({stations}:{stations:Station[]}) {
     return()=>clearInterval(timer);
   },[monitor,journey,originId,radius,maxQueue]);
   const rows=result?[...(result.recommended?[result.recommended]:[]),...result.alternatives]:[];
+  const target = journey ? rows.find(c=>c.stationId===journey.stationId)
+    : result?.evaluation?.action==='no-alternative' ? undefined : result?.recommended??undefined;
+  const liveTarget=target?stations.find(s=>s.id===target.stationId):undefined;
+  const unavailable=!!target&&(!liveTarget||!liveTarget.online||liveTarget.charged<=0||
+    (resultOrigin!==null&&(resultOrigin.lat!==origin.lat||resultOrigin.lon!==origin.lon)));
+  function choose(c:Candidate) {
+    if(busy||!result)return;
+    setMonitor(false);setJourney({stationId:c.stationId,rerouteCount:0,lastRerouteAt:null});
+    setResult({...result,evaluation:null});
+  }
   return <section className="idr-layout">
     <div className="panel idr-controls">
-      <h2>Routing criteria</h2><p className="muted">Prototype on synthetic station data. Locality coordinates are not verified facilities. No road directions, reservation or battery-range guarantee.</p>
+      <h2>Routing criteria</h2><p className="muted">Prototype on synthetic station data. Locality coordinates are not verified facilities. Optional road preview; no reservation or battery-range guarantee.</p>
       <label className="field">Demo starting point<select disabled={busy} value={originId} onChange={e=>{reset();setOriginId(e.target.value)}}>{mapped.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label className="field">Search radius · {radius} km<input disabled={busy} type="range" min="1" max="40" value={radius} onChange={e=>{reset();setRadius(Number(e.target.value))}}/></label>
       <label className="field">Maximum modeled queue · {maxQueue} min<input disabled={busy} type="range" min="0" max="60" step="3" value={maxQueue} onChange={e=>{reset();setMaxQueue(Number(e.target.value))}}/></label>
@@ -91,7 +103,9 @@ export default function IntelligentRouting({stations}:{stations:Station[]}) {
           {result.evaluation&&<div role="status" className={'idr-warning '+(result.evaluation.action==='no-alternative'?'':'idr-good')}><CheckCircle2 size={16}/><span><strong>{result.evaluation.action==='reroute'?'Rerouted':result.evaluation.action==='keep'?'Destination retained':'No active destination'}</strong> — {reasons[result.evaluation.reason]??result.evaluation.reason}</span></div>}
           {!rows.length&&<p role="status">No eligible stations. Try different constraints; do not assume a battery is available.</p>}
         </div>
-        {rows.map((c,i)=><CandidateCard key={c.stationId} candidate={c} recommended={i===0} active={journey?.stationId===c.stationId} busy={busy} choose={()=>{setMonitor(false);setJourney({stationId:c.stationId,rerouteCount:0,lastRerouteAt:null});setResult({...result,evaluation:null});}}/>)}
+        <RoutingMap candidates={rows} origin={resultOrigin??origin} target={target} unavailable={unavailable}
+          disabled={busy} onSelect={id=>{const c=rows.find(r=>r.stationId===id);if(c)choose(c);}}/>
+        {rows.map((c,i)=><CandidateCard key={c.stationId} candidate={c} recommended={i===0} active={journey?.stationId===c.stationId} busy={busy} choose={()=>choose(c)}/>)}
         {!!result.excluded.length&&<div className="panel"><h3>Excluded stations</h3><ul className="idr-excluded">{result.excluded.map(s=><li key={s.stationId}>{s.name} — {reasons[s.reason]??s.reason}</li>)}</ul></div>}
       </>}
     </div>

@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import UnifiedIntelligence from '../src/unifiedIntelligence/UnifiedIntelligence';
 
+vi.mock('../src/geospatial/StationMap',()=>({default:()=> <div aria-label="Mock station map"/>}));
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
-const candidate={stationId:'S01',name:'Connaught Place',score:12,charged:8,etaMinutes:0,simulatedRisk:10};
+const candidate={stationId:'S01',name:'Connaught Place',score:12,charged:8,capacity:10,queue:0,coordinate:{lat:28.6328,lon:77.2197},forecastDemandBeforeArrival:1,etaMinutes:0,simulatedRisk:10};
 const ranking={recommended:candidate,alternatives:[],excluded:[{stationId:'S02',name:'Karol Bagh',reason:'offline'}]};
 const result={
     success:true,mode:'synthetic-unified-review',dataSource:'synthetic',horizonMinutes:120,model:'Periodic Poisson',
@@ -15,7 +16,7 @@ const result={
     decision:{trialCount:3,stationRisks:[{stationId:'S01',name:'Connaught Place',baseline:{riskScore:10,initialCharged:8},candidate:{riskScore:10,initialCharged:8}}],
         alerts:[],benchmark:{baseline:{served:20},optimized:{served:20},trials:3,regressed:0},
         recommendations:{network:{title:'Keep baseline allocation',explanation:'No gain',transfers:[]}}},
-    routing:{scope:'virtual-initial-allocation',baseline:ranking,selected:ranking,evaluation:{action:'reroute',activeStationId:'S01',reason:'current-station-ineligible'}},
+    routing:{scope:'virtual-initial-allocation',origin:{lat:28.6328,lon:77.2197},baseline:ranking,selected:ranking,evaluation:{action:'reroute',activeStationId:'S01',reason:'current-station-ineligible'}},
     limitations:['Virtual advisory only']
 };
 

@@ -5,6 +5,7 @@ import IntelligentRouting from '../src/intelligentRouting/IntelligentRouting';
 import { fetchRouting, type Candidate, type RoutingResult } from '../src/intelligentRouting/client';
 import { initial } from '../src/services/network';
 
+vi.mock('../src/geospatial/StationMap',()=>({default:()=> <div aria-label="Mock station map"/>}));
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 const first:Candidate={stationId:'S01',name:'Central demo',coordinate:{lat:28.63,lon:77.22},
   charged:20,capacity:40,queue:1,distanceKm:2,etaMinutes:4.8,queueMinutes:3,score:10,
