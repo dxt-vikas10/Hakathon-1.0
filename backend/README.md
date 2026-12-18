@@ -1,51 +1,21 @@
-# Backend Development
+# SwapNexus AI — backend
 
-This directory contains the backend implementation.
+Node.js REST API with SQLite persistence, role-based authentication, synthetic telemetry, digital twin, battery optimization, predictive risk and routing. The canonical frontend is `frontend/`.
 
-## Planned Responsibilities
-- REST API development
-- Database integration
-- Business logic
-- Testing
+## Start
 
-## SwapNexus AI Backend
+Node.js 22 LTS (22.5+) is required for built-in SQLite. For a full stack use the [root quick start](../README.md) or [deployment guide](../docs/DEPLOYMENT.md). The backend has no third-party npm runtime dependencies.
 
-Node.js REST API and SQLite persistence layer designed for the `swapnexus-motion` frontend on `feature/frontend`.
-
-### Requirements
-- Node.js 22 LTS or newer (uses built-in `node:http`, `node:sqlite`, and `node:test` with zero external dependencies)
-
-### Quick Start
+To start manually after the Python ML service is running:
 
 ```sh
 cd backend
-cp .env.example .env
 npm start
 ```
 
-The server listens on `http://127.0.0.1:8000` by default and seeds a SQLite database at `backend/data/swapnexus.db` with the 10 Delhi NCR stations (`S01`–`S10`).
+The backend binds to 127.0.0.1:8000 and seeds ten synthetic stations in `backend/data/swapnexus.db` by default. See `.env.example` for configuration. The frontend Vite proxy forwards /api to this service; the Compose proxy does the same for the built application. Authentication is required by default. The team provisions operator/admin accounts using the private provisioning helper in the root README.
 
-To run in watch mode during development:
-
-```sh
-npm run dev
-```
-
-To run the test suite:
-
-```sh
-npm test
-```
-
-### Connecting `swapnexus-motion` (Frontend)
-
-In `swapnexus-motion/.env.local`:
-
-```env
-VITE_API_BASE_URL=http://localhost:8000
-```
-
-Restart Vite (`npm run dev`). The frontend will poll `GET /network` every 4 seconds. CORS headers are enabled for local frontend origins.
+For final verification use `npm test`; see the deployment checklist.
 
 ### API Endpoints
 
@@ -66,12 +36,12 @@ Restart Vite (`npm run dev`). The frontend will poll `GET /network` every 4 seco
 | `GET` | `/routes` | Rank stations by schematic distance and queue (`?origin=S01&maxDistance=8`) |
 | `GET` | `/events` | Recent audit log of swaps, updates, resets, and simulations (`?limit=50`) |
 
-## Phase 1 stabilization changes
+## Historical Phase 1 stabilization changes
 - JSON request bodies must be objects (empty bodies still default to an empty object). Invalid payloads return HTTP 400.
 - Station PATCH reads state after receiving the body, preventing a stale write over a concurrent swap within this single-process server.
 - Synthetic telemetry permits zero charged batteries; offline stations remain unchanged.
 - Regression suite includes malformed requests and overlapping swap/PATCH requests. `npm test`: 14 passed on Node 22.16.0.
-- Authentication, full simulation lifecycle, actual ML and public deployment are outside this patch.
+- Authentication, simulation lifecycle and ML were subsequently added; public deployment remains separate.
 
 ## Forecast-guided network optimization
 
@@ -126,3 +96,9 @@ analysis and explainable virtual allocation review. It accepts optimization
 request fields plus `queueThreshold` (positive integer 1–100, default 2).
 Default trial count: 10. See [Phase 6 methodology and API](../docs/DECISION_INTELLIGENCE.md).
 No live inventory changes, calibrated risk predictions, or background alerts.
+
+## Unified intelligence and deployment
+
+`POST /intelligence/review` shares a 120-minute forecast, paired benchmark, risks, allocation and routing review. It is restricted to operator/admin accounts and does not write inventory. See [Unified intelligence](../docs/UNIFIED_INTELLIGENCE.md) and [Dashboard integration](../docs/DASHBOARD_INTEGRATION.md).
+
+The container runs as a non-root user, uses a named SQLite volume, and exposes the API only inside the Compose network. Secure production cookies require an exact HTTPS origin and a host-side TLS proxy; see the [deployment guide](../docs/DEPLOYMENT.md).

@@ -1,0 +1,5 @@
+# Illustrative host-side HTTPS reverse proxy, not automatically installed.
+# Replace the reserved example domain with the real deployment hostname.
+swapnexus.example.com {
+    reverse_proxy 127.0.0.1:8080
+}

@@ -1,7 +1,7 @@
-numpy
-pandas
-scikit-learn
-joblib
-fastapi
-uvicorn
-tzdata
+numpy==2.3.5
+pandas==2.2.3
+scikit-learn==1.8.0
+joblib==1.5.3
+fastapi==0.141.1
+uvicorn==0.52.1
+tzdata==2026.6

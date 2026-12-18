@@ -1,0 +1,9 @@
+# Optional public-host configuration; requires a separately managed HTTPS proxy.
+# Set SWAPNEXUS_PUBLIC_ORIGIN to the exact https:// origin before invoking.
+services:
+  backend:
+    environment:
+      NODE_ENV: production
+      AUTH_REQUIRED: "true"
+      AUTH_SECURE_COOKIE: "true"
+      AUTH_ALLOWED_ORIGINS: "${SWAPNEXUS_PUBLIC_ORIGIN:?Set SWAPNEXUS_PUBLIC_ORIGIN to the exact HTTPS origin}"
