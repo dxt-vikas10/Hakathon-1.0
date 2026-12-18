@@ -5,7 +5,7 @@ import { createApp } from './server.js';
 loadEnvFile();
 const config = getConfig();
 const db = new SwapDatabase(config.dbPath);
-const app = createApp({ db, config });
+const app = createApp({ db, config, authRequired: process.env.AUTH_REQUIRED !== 'false' || process.env.NODE_ENV === 'production' });
 
 const bound = await app.start();
 console.log(`SwapNexus backend listening on http://${bound.host}:${bound.port}`);

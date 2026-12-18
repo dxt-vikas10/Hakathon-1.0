@@ -41,6 +41,8 @@ function fixture(minutes = 60, trials = 3) {
 it("configures and runs a paired benchmark, then clears stale results on edits", async () => {
     const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
         if (url.endsWith("/simulation/stations")) return new Response(JSON.stringify({ stations, count: 2 }));
+        expect(options?.credentials).toBe("include");
+        expect(new Headers(options?.headers).get("X-SwapNexus-Request")).toBe("1");
         const body = JSON.parse(String(options?.body));
         expect(body.stations[0].charged).toBe(7);
         expect(body.stations[0].depleted).toBe(3);

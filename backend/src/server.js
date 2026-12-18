@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { AuthStore, AuthError } from './auth/store.js';
+import { createAuthApi, allowedRole } from './auth/api.js';
 import { createOptimizationApi } from './optimization/optimizationApi.js';
 import {
     createSimulationApi
@@ -106,20 +108,26 @@ async function readJsonBody(req) {
     config,
 
     simulationApi = createSimulationApi(),
+    authRequired = false,
+    mlHealth,
 
     optimizationApi = createOptimizationApi()
 
   }) {
   /** @type {NodeJS.Timeout | null} */
   let tickTimer = null;
+  if (authRequired && !db.db) throw new Error('Session authentication requires a SQLite database');
+  const auth = createAuthApi({store:db.db ? new AuthStore(db.db) : null,config:{...config,authRequired},db,mlHealth});
 
   const server = http.createServer(async (req, res) => {
-    const corsOrigin = resolveCorsOrigin(config.corsOrigin, req.headers.origin);
+    const credentialed = auth.origins.has(req.headers.origin);
+    const corsOrigin = credentialed ? req.headers.origin : authRequired ? null : resolveCorsOrigin(config.corsOrigin, req.headers.origin);
     const corsHeaders = {
-      'Access-Control-Allow-Origin': corsOrigin,
+      ...(corsOrigin ? { 'Access-Control-Allow-Origin': corsOrigin } : {}),
+      ...(credentialed ? { 'Access-Control-Allow-Credentials': 'true' } : {}),
       'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      ...(corsOrigin !== '*' ? { Vary: 'Origin' } : {})
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-SwapNexus-Request',
+      Vary: 'Origin'
     };
 
     if (req.method === 'OPTIONS') {
@@ -132,6 +140,20 @@ async function readJsonBody(req) {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
       const method = req.method || 'GET';
+      if (pathname.startsWith('/auth/')) {
+        const result = await auth.handle(req,res,pathname,method,readJsonBody);
+        return sendJson(res,result.status,result.data,corsHeaders);
+      }
+      if (authRequired && !['/health','/'].includes(pathname)) {
+        const current=auth.user(req);
+        if (!current) throw new AuthError(401,'Sign in required.');
+        if (!allowedRole(current,method,pathname)) throw new AuthError(403,'Insufficient permissions.');
+        auth.protectMutation(req,method);
+      }
+      if (pathname === '/service-status' && method === 'GET') {
+        if (!auth.user(req)) throw new AuthError(401,'Sign in required.');
+        return sendJson(res,200,await auth.serviceStatus(),corsHeaders);
+      }
       if (pathname === '/optimization' || pathname.startsWith('/optimization/')) {
         const body = pathname === '/optimization/run' && method === 'POST'
           ? await readJsonBody(req) : {};
@@ -519,6 +541,9 @@ if (
 
       throw new HttpError(404, `Route not found: ${method} ${pathname}`);
     } catch (err) {
+      if (err instanceof AuthError) {
+        return sendJson(res, err.status, { error: err.message }, corsHeaders);
+      }
       if (err instanceof HttpError) {
         return sendJson(res, err.statusCode, { error: err.message }, corsHeaders);
       }

@@ -3,10 +3,7 @@ import type {
     MLForecastResponse
 } from "./ml";
 
-const API_BASE = (
-    import.meta.env.VITE_API_BASE_URL ||
-    "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
+import { apiFetch } from '../auth/client';
 
 export type SimulationHorizon = ForecastDuration;
 
@@ -153,8 +150,8 @@ async function request<T>(
         ? AbortSignal.any([options.signal, timeout])
         : timeout;
 
-    const response = await fetch(
-        `${API_BASE}${endpoint}`,
+    const response = await apiFetch(
+        endpoint,
         {
             ...options,
             signal
