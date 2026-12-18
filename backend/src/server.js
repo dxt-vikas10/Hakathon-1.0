@@ -4,6 +4,7 @@ import { createAuthApi, allowedRole } from './auth/api.js';
 import { createOptimizationApi } from './optimization/optimizationApi.js';
 import { createDecisionApi } from './decisionIntelligence/api.js';
 import { createRoutingApi } from './routing/api.js';
+import { createUnifiedApi } from './unifiedIntelligence/api.js';
 import {
     createSimulationApi
 } from './digitalTwin/simulationApi.js';
@@ -116,7 +117,8 @@ async function readJsonBody(req) {
     optimizationApi = createOptimizationApi(),
 
     decisionApi = createDecisionApi(),
-    routingApi = createRoutingApi({getStations:()=>db.listStations()})
+    routingApi = createRoutingApi({getStations:()=>db.listStations()}),
+    unifiedApi = createUnifiedApi()
 
   }) {
   /** @type {NodeJS.Timeout | null} */
@@ -158,6 +160,12 @@ async function readJsonBody(req) {
       if (pathname === '/service-status' && method === 'GET') {
         if (!auth.user(req)) throw new AuthError(401,'Sign in required.');
         return sendJson(res,200,await auth.serviceStatus(),corsHeaders);
+      }
+      if (pathname === '/intelligence' || pathname.startsWith('/intelligence/')) {
+        const body = method === 'POST' ? await readJsonBody(req) : {};
+        const result = await unifiedApi(method, pathname, body);
+        if (result.allow) res.setHeader('Allow', result.allow);
+        return sendJson(res,result.status,result.data,corsHeaders);
       }
       if (pathname === '/routing' || pathname.startsWith('/routing/')) {
         const body = method === 'POST' ? await readJsonBody(req) : {};
@@ -236,6 +244,7 @@ if (
             'POST /simulate',
             'POST /optimization/run',
             'POST /decisions/review',
+            'POST /intelligence/review',
             'POST /routing/recommendations',
             'POST /routing/alternatives',
             'POST /routing/reroute',

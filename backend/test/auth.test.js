@@ -26,6 +26,7 @@ describe('authentication and service networking',()=>{
     assert.equal((await fetch(base+'/health')).status,200);
     assert.equal((await post('/optimization/run',{})).status,401);
     assert.equal((await post('/decisions/review',{})).status,401);
+    assert.equal((await post('/intelligence/review',{})).status,401);
     assert.equal((await post('/routing/recommendations',{})).status,401);
   });
   it('prevents role escalation, foreign origins and missing CSRF header',async()=>{
@@ -57,6 +58,7 @@ describe('authentication and service networking',()=>{
     assert.equal((await post('/stations/reset',{},driverCookie)).status,403);
     assert.equal((await post('/optimization/run',{},driverCookie)).status,403);
     assert.equal((await post('/decisions/review',{},driverCookie)).status,403);
+    assert.equal((await post('/intelligence/review',{},driverCookie)).status,403);
     assert.equal((await post('/routing/recommendations',{},driverCookie,allowedOrigin,false)).status,403);
     assert.equal((await post('/routing/recommendations',{},driverCookie)).status,400);
     assert.equal((await post('/routing/other',{},driverCookie)).status,403);
