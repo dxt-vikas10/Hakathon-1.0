@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
 import { Activity, BatteryCharging, BrainCircuit, Navigation } from 'lucide-react';
-import { runUnifiedReview, type UnifiedRequest, type UnifiedResult } from './client';
+import type { UnifiedResult } from './client';
+import { localities, localityLabel as label, useUnifiedReview, type ReviewController, type ReviewConfig } from './useUnifiedReview';
 import OptimizationTransferMap from '../geospatial/OptimizationTransferMap';
 import RoutingMap from '../intelligentRouting/RoutingMap';
 import './unified.css';
 
-const localities=[{id:'S01',name:'Connaught Place',lat:28.6328,lon:77.2197},
-    {id:'S02',name:'Karol Bagh',lat:28.6519,lon:77.1909}];
-const label=(id:string|null|undefined)=>id?localities.find(s=>s.id===id)?.name??id:'None';
 const riskPercent=(value:number)=>Math.round(value*100)+'%';
 
 function Review({result}:{result:UnifiedResult}) {
@@ -63,54 +60,32 @@ function Review({result}:{result:UnifiedResult}) {
     </div>;
 }
 
-export default function UnifiedIntelligence() {
-    const [charged,setCharged]=useState([8,2]);
-    const [trials,setTrials]=useState(3);
-    const [budget,setBudget]=useState(3);
-    const [origin,setOrigin]=useState('S01');
-    const [destination,setDestination]=useState('S02');
-    const [scenario,setScenario]=useState('none');
-    const [target,setTarget]=useState('S02');
-    const [result,setResult]=useState<UnifiedResult|null>(null);
-    const [busy,setBusy]=useState(false);
-    const [error,setError]=useState('');
-    const pending=useRef<AbortController|null>(null);
-    useEffect(()=>()=>pending.current?.abort(),[]);
-    const clear=()=>{setResult(null);setError('');};
-    async function run() {
-        if(pending.current) return;
-        const controller=new AbortController();pending.current=controller;setBusy(true);clear();
-        const point=localities.find(s=>s.id===origin)!;
-        const disruptions:UnifiedRequest['disruptions']=scenario==='none'?[]:[{
-            type:scenario as 'demand-surge'|'station-outage',stationId:target,startMinute:0,endMinute:30,
-            ...(scenario==='demand-surge'?{factor:2}:{})
-        }];
-        try {
-            const response=await runUnifiedReview({minutes:120,seed:42,trials,maxTransfers:budget,queueThreshold:2,
-                stations:localities.map((s,i)=>({id:s.id,charged:charged[i],depleted:10-charged[i]})),
-                disruptions,routing:{origin:{lat:point.lat,lon:point.lon},radiusKm:20,maxQueueMinutes:30,currentStationId:destination||null}},controller.signal);
-            if(!controller.signal.aborted)setResult(response);
-        }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Unified review failed');}
-        finally{if(!controller.signal.aborted){pending.current=null;setBusy(false);}}
-    }
+export function UnifiedIntelligenceView({review}:{review:ReviewController}) {
+    const {config,result,busy,error,update,run,valid}=review;
+    const {charged,trials,budget,origin,destination,scenario,target}=config;
     return <div className="ui-workspace">
         <section className="panel"><h2>Unified intelligence review</h2>
             <p className="muted">One 120-minute synthetic forecast powers risk analysis, paired optimization and virtual destination review. No live inventory changes.</p>
             <form onSubmit={e=>{e.preventDefault();void run();}}>
-                <fieldset disabled={busy} className="ui-fields" onChange={clear}>
+                <fieldset disabled={busy} className="ui-fields">
                     {localities.map((s,i)=><label className="ui-field" key={s.id}>{s.name} charged (capacity 10)
-                        <input type="number" min="0" max="10" required value={Number.isFinite(charged[i])?charged[i]:''} onChange={e=>setCharged(old=>old.map((v,j)=>j===i?e.target.valueAsNumber:v))}/></label>)}
-                    <label className="ui-field">Paired trials<input type="number" min="1" max="10" required value={Number.isFinite(trials)?trials:''} onChange={e=>setTrials(e.target.valueAsNumber)}/></label>
-                    <label className="ui-field">Exchange budget<input type="number" min="0" max="20" required value={Number.isFinite(budget)?budget:''} onChange={e=>setBudget(e.target.valueAsNumber)}/></label>
-                    <label className="ui-field">Starting locality<select value={origin} onChange={e=>setOrigin(e.target.value)}>{localities.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-                    <label className="ui-field">Current destination<select value={destination} onChange={e=>setDestination(e.target.value)}><option value="">None</option>{localities.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-                    <label className="ui-field">Scenario<select value={scenario} onChange={e=>setScenario(e.target.value)}><option value="none">Normal demand</option><option value="demand-surge">2× demand for 30 minutes</option><option value="station-outage">30-minute station outage</option></select></label>
-                    {scenario!=='none'&&<label className="ui-field">Affected station<select value={target} onChange={e=>setTarget(e.target.value)}>{localities.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+                        <input type="number" min="0" max="10" required value={Number.isFinite(charged[i])?charged[i]:''} onChange={e=>update({charged:charged.map((v,j)=>j===i?e.target.valueAsNumber:v)})}/></label>)}
+                    <label className="ui-field">Paired trials<input type="number" min="1" max="10" required value={Number.isFinite(trials)?trials:''} onChange={e=>update({trials:e.target.valueAsNumber})}/></label>
+                    <label className="ui-field">Exchange budget<input type="number" min="0" max="20" required value={Number.isFinite(budget)?budget:''} onChange={e=>update({budget:e.target.valueAsNumber})}/></label>
+                    <label className="ui-field">Starting locality<select value={origin} onChange={e=>update({origin:e.target.value})}>{localities.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+                    <label className="ui-field">Current destination<select value={destination} onChange={e=>update({destination:e.target.value})}><option value="">None</option>{localities.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+                    <label className="ui-field">Scenario<select value={scenario} onChange={e=>update({scenario:e.target.value as ReviewConfig["scenario"]})}><option value="none">Normal demand</option><option value="demand-surge">2× demand for 30 minutes</option><option value="station-outage">30-minute station outage</option></select></label>
+                    {scenario!=='none'&&<label className="ui-field">Affected station<select value={target} onChange={e=>update({target:e.target.value})}>{localities.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
                 </fieldset>
-                <button className="primary" type="submit" disabled={busy}>{busy?'Running unified review…':'Run unified review'}</button>
+                <button className="primary" type="submit" disabled={busy||!valid}>{busy?'Running unified review…':'Run unified review'}</button>
             </form>
             {error&&<p role="alert" className="error">{error}</p>}
         </section>
         {result&&<Review result={result}/>}
     </div>;
+}
+
+export default function UnifiedIntelligence() {
+    const review=useUnifiedReview();
+    return <UnifiedIntelligenceView review={review}/>;
 }

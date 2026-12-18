@@ -21,6 +21,7 @@ export type UnifiedResult = {
     limitations:string[];
 };
 const finite = (v:unknown):v is number => typeof v==='number' && Number.isFinite(v);
+const count=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0;
 function validCandidate(v:UnifiedCandidate|null) {
     return !!v && typeof v.stationId==='string' && typeof v.name==='string' && validCoordinate(v.coordinate) &&
         [v.score,v.charged,v.etaMinutes,v.simulatedRisk].every(finite);
@@ -46,12 +47,16 @@ export async function runUnifiedReview(request:UnifiedRequest, signal:AbortSigna
         !d.forecast.every(f=>typeof f.stationId==='string'&&finite(f.predictedDemand)&&Array.isArray(f.points)&&f.points.length===8&&
             f.points.every(p=>finite(p.predictedDemand)&&p.predictedDemand>=0&&Number.isFinite(Date.parse(p.intervalStart))))||
         decision?.trialCount!==request.trials||!Array.isArray(decision.stationRisks)||
-        !decision.stationRisks.every(s=>finite(s.baseline?.riskScore)&&finite(s.candidate?.riskScore)&&
+        !decision.stationRisks.every(s=>s&&typeof s.name==='string'&&typeof s.stationId==='string'&&finite(s.baseline?.riskScore)&&finite(s.candidate?.riskScore)&&
             finite(s.baseline?.initialCharged)&&finite(s.candidate?.initialCharged))||
         !Array.isArray(decision.alerts)||!decision.alerts.every(a=>typeof a.title==='string'&&finite(a.frequency))||
         !decision.benchmark?.baseline||!decision.benchmark?.optimized||
-        !finite(decision.benchmark.baseline.served)||!finite(decision.benchmark.optimized.served)||
+        !count(decision.benchmark.baseline.served)||!count(decision.benchmark.optimized.served)||
+        decision.benchmark.trials!==request.trials||!count(decision.benchmark.regressed)||decision.benchmark.regressed>request.trials||
         !decision.recommendations?.network||!Array.isArray(decision.recommendations.network.transfers)||
+        !count(decision.recommendations.network.transfersUsed)||decision.recommendations.network.transfersUsed>request.maxTransfers||
+        !decision.recommendations.network.transfers.every(t=>t&&typeof t.fromStationId==='string'&&typeof t.toStationId==='string'&&count(t.batteries)&&t.batteries>0)||
+        decision.recommendations.network.transfers.reduce((sum,t)=>sum+t.batteries,0)!==decision.recommendations.network.transfersUsed||
         !validCoordinate(d.routing?.origin)||!validRanking(d.routing?.baseline)||!validRanking(d.routing?.selected)||
         (request.routing.currentStationId!==null&&!['keep','reroute','no-alternative'].includes(d.routing?.evaluation?.action??''))||
         !Array.isArray(d.limitations)||!d.limitations.every(s=>typeof s==='string')) throw new Error('Invalid unified review response');
