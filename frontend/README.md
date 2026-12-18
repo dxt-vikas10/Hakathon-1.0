@@ -49,3 +49,19 @@ The source was syntax-checked and the simulation tested with Node. A full React 
 - Pause control clarifies that API mode pauses dashboard polling only, not the backend.
 - Three direct demo inventory checks passed with Node 22.16.0. Full build/browser verification remains pending (npm dependencies not cached in the review environment).
 - API integration remains limited to the existing network snapshot endpoint.
+
+## Network optimization
+
+Open the **Network optimization** workspace page after starting both the Node
+backend and the Python ML service. It uses the same simulated station configuration
+as the Digital Twin and calls `POST /optimization/run`.
+
+Adjust the initial charged inventory, forecast horizon, transfer budget, seed,
+number of trials, and optional first-15-minute disruption, then run the benchmark.
+The result distinguishes the static forecast-based allocation from measured
+synthetic service metrics across paired seeds, including ties and regressions.
+The original live/demo network and the geospatial module are not modified; the
+exchange plan is virtual and does not calculate routes or real transport costs.
+
+`npm test` runs the component and service tests (including request configuration,
+stale result clearing, backend errors and malformed responses).

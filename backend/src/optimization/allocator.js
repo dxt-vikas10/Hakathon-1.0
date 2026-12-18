@@ -1,3 +1,5 @@
+import { verifyTransferPlan } from "./constraints.js";
+
 /**
  * SwapNexus AI
  * Constraint-Aware Greedy Battery Allocation
@@ -145,6 +147,8 @@ export function optimizeAllocation(
         );
 
     }
+
+    verifyTransferPlan(problem, transfers, optimized.allocation);
 
     const before =
         baseline.objective.uncoveredDemand;
