@@ -985,7 +985,7 @@ export default function DigitalTwin() {
                         <h3>ML demand forecasts</h3>
 
                         <p className="dt-muted">
-                            Random Forest predictions trained
+                            Selected demand model predictions trained
                             on synthetic historical demand.
                         </p>
 

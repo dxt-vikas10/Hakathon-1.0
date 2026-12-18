@@ -1,4 +1,5 @@
 import pandas as pd
+import numpy as np
 
 
 FEATURES = [
@@ -37,5 +38,10 @@ def create_features(df):
         df["hour"] * 4
         + df["minute"] // 15
     )
+
+    for k in range(1, 7):
+        phase = 2 * np.pi * k * df["slot"] / 96
+        df[f"sin_{k}"] = np.sin(phase)
+        df[f"cos_{k}"] = np.cos(phase)
 
     return df
