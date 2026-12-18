@@ -1,0 +1,26 @@
+.dash-review .panel-head{align-items:flex-start;flex-wrap:wrap}
+.dash-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dash-scope,.dash-source{font-size:12px;line-height:1.6;color:var(--muted);margin:10px 0}
+.dash-source{color:#a8e6d0}
+.dash-state{padding:20px;background:#0c1923;border:1px dashed #365261;border-radius:10px;color:var(--muted);font-size:13px}
+.dash-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.dash-stat{display:flex;flex-direction:column;gap:9px;background:#0c1923;border:1px solid #29414e;border-radius:10px;padding:14px;min-width:0}
+.dash-stat>div{display:flex;align-items:center;gap:8px;color:#a4becb;font-size:12px}
+.dash-stat svg{flex-shrink:0;color:var(--mint)}
+.dash-stat>strong{font-size:clamp(17px,2vw,25px);line-height:1.15;color:#e4edf2;overflow-wrap:anywhere}
+.dash-stat>small{font-size:11px;color:var(--muted);line-height:1.5}
+.dash-stat button{margin-top:auto;justify-content:flex-start;white-space:normal;text-align:left}
+.dash-details{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.dash-inner{min-width:0;border:1px solid #29414e;border-radius:10px;padding:14px}
+.dash-inner h3{font-size:15px;margin:0 0 8px}
+.dash-inner p{line-height:1.5;font-size:12px}
+.dash-bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:18px}
+.dash-bar{min-width:0;display:grid;grid-template-rows:18px 100px auto;gap:5px;text-align:center;font-size:11px}
+.dash-bar-track{display:flex;align-items:flex-end;background:#10232f;border-radius:4px}
+.dash-bar-track i{display:block;width:100%;background:var(--mint);border-radius:4px 4px 0 0}
+.dash-bar small{font-size:9px;color:var(--muted)}
+.dash-table{overflow-x:auto}
+.dash-table table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
+.dash-table th,.dash-table td{padding:9px 6px;border-bottom:1px solid #29414e}
+@media(max-width:1200px){.dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-details{grid-template-columns:1fr}}
+@media(max-width:420px){.dash-grid{grid-template-columns:1fr}.dash-actions>*{flex:1}.dash-bar small{font-size:8px}}
