@@ -14,10 +14,15 @@ export async function runDecisionIntelligence({
     if (!Number.isSafeInteger(queueThreshold) || queueThreshold < 1 || queueThreshold > 100) {
         throw new Error("Invalid queue threshold");
     }
-    const { problem, forecasts, adjusted, demandByStation, plan } =
-        await prepareOptimizationExperiment({
+    const experiment = await prepareOptimizationExperiment({
             stations, minutes, seed, disruptions, maxTransfers, forecastProvider
         });
+    return reviewPreparedExperiment({minutes, seed, disruptions, maxTransfers, trials, queueThreshold}, experiment);
+}
+
+// Reuse the exact prepared forecast and allocation when composing a larger workflow.
+export function reviewPreparedExperiment({minutes, seed, disruptions, maxTransfers, trials, queueThreshold},
+    {problem, forecasts, adjusted, demandByStation, plan}) {
     const results = Array.from({ length: trials }, (_, index) => evaluatePolicies({
         problem, plan, forecasts: adjusted, disruptions, minutes,
         seed: (seed + index) >>> 0, captureStationHistory: true
