@@ -30,9 +30,9 @@ function PickOrigin({ onPick }: { onPick?: (p: Coordinate) => void }) {
 type Props = {
   stations: GeoStation[]; selected?: string; onSelect?: (id: string) => void;
   origin?: Coordinate; onPickOrigin?: (p: Coordinate) => void; route?: Route;
-  routingRanks?: Record<string, number>; transfers?: Transfer[]; activeTransfer?: number; onTransfer?: (index: number) => void;
+  inventoryOnly?: boolean; routingRanks?: Record<string, number>; transfers?: Transfer[]; activeTransfer?: number; onTransfer?: (index: number) => void;
 };
-export default function StationMap({ stations, selected, onSelect, origin, onPickOrigin, route, routingRanks, transfers = [], activeTransfer, onTransfer }: Props) {
+export default function StationMap({ stations, selected, onSelect, origin, onPickOrigin, route, inventoryOnly, routingRanks, transfers = [], activeTransfer, onTransfer }: Props) {
   const links = resolveTransfers(stations, transfers);
   const bounds = useMemo(() => [...stations.map(s => s.coordinate), ...(origin ? [origin] : []), ...(route?.points ?? [])], [stations, origin, route]);
   return <div className="geo-map-frame">
@@ -45,7 +45,7 @@ export default function StationMap({ stations, selected, onSelect, origin, onPic
         const rankLabel = Number.isSafeInteger(rank) && rank! > 0 ? `<b class="geo-rank-badge">${rank}</b>` : "";
         const icon = divIcon({className: 'geo-station-icon', html: `<span class="${selected === s.id ? 'geo-pin-selected' : ''}" style="background:${color}">${Math.max(0, Math.floor(s.charged))}</span>${rankLabel}`, iconSize: [36,36], iconAnchor: [18,18]});
         return <Marker key={s.id} position={tuple(s.coordinate)} icon={icon} title={`${s.name}: ${labels[state]}, ${s.charged} charged${rank ? `, rank ${rank}` : ""}`} eventHandlers={{ click: () => onSelect?.(s.id) }}>
-          <Popup><strong>{s.name}</strong>{rank && <><br/>Recommendation rank {rank}</>}<br/>{labels[state]} · {s.charged}/{s.capacity} charged<br/>{s.queue} queued{s.approximate && <><br/>Approximate demo locality</>}</Popup>
+          <Popup><strong>{s.name}</strong>{rank && <><br/>Recommendation rank {rank}</>}<br/>{labels[state]} · {s.charged}/{s.capacity} charged{!inventoryOnly && <><br/>{s.queue} queued</>}{s.approximate && <><br/>Approximate demo locality</>}</Popup>
         </Marker>;
       })}
       {origin && <Marker position={tuple(origin)} icon={originIcon} title="Starting point"><Tooltip>Starting point</Tooltip></Marker>}

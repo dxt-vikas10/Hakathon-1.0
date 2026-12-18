@@ -1,4 +1,4 @@
-import type { SimulationRequest } from "../services/simulation";
+import type { SimulationRequest, VirtualStation } from "../services/simulation";
 import type { Transfer } from "../services/optimization";
 
 export interface DecisionRequest extends SimulationRequest {
@@ -66,6 +66,7 @@ export interface DecisionResponse {
         baseline: StationRisk;
         candidate: StationRisk;
     }>;
+    allocations: { baseline: VirtualStation[]; candidate: VirtualStation[] };
     alerts: Alert[];
     recommendations: {
         network: {

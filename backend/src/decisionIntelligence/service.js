@@ -61,6 +61,10 @@ export function reviewPreparedExperiment({minutes, seed, disruptions, maxTransfe
             }
         },
         stationRisks, alerts, recommendations, benchmark,
+        allocations: {
+            baseline: plan.baseline.allocation.stations,
+            candidate: plan.optimized.allocation.stations
+        },
         // Compact evidence; internal station histories and driver IDs stay server-side.
         trials: results.map(r => ({
             seed: r.seed, arrivalCount: r.arrivalCount, arrivalScheduleHash: r.arrivalScheduleHash,
