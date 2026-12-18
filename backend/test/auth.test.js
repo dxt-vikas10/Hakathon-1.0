@@ -26,6 +26,7 @@ describe('authentication and service networking',()=>{
     assert.equal((await fetch(base+'/health')).status,200);
     assert.equal((await post('/optimization/run',{})).status,401);
     assert.equal((await post('/decisions/review',{})).status,401);
+    assert.equal((await post('/routing/recommendations',{})).status,401);
   });
   it('prevents role escalation, foreign origins and missing CSRF header',async()=>{
     assert.equal((await post('/auth/signup',{name:'Test',username:'driver1',password,role:'admin'})).status,400);
@@ -56,6 +57,9 @@ describe('authentication and service networking',()=>{
     assert.equal((await post('/stations/reset',{},driverCookie)).status,403);
     assert.equal((await post('/optimization/run',{},driverCookie)).status,403);
     assert.equal((await post('/decisions/review',{},driverCookie)).status,403);
+    assert.equal((await post('/routing/recommendations',{},driverCookie,allowedOrigin,false)).status,403);
+    assert.equal((await post('/routing/recommendations',{},driverCookie)).status,400);
+    assert.equal((await post('/routing/other',{},driverCookie)).status,403);
     assert.equal((await fetch(base+'/events',{headers:{Cookie:driverCookie}})).status,403);
     const r=await fetch(base+'/service-status',{headers:{Cookie:driverCookie}});
     assert.equal(r.status,200);const data=await r.json();assert.equal(data.ml,'connected');assert.equal(data.sqlite,'connected');assert.equal(data.stations,10);
@@ -92,6 +96,10 @@ it('operator is limited to explicit station and simulation operations', async()=
   assert.equal(allowedRole(operator,'POST','/optimization/run'),true);
   assert.equal(allowedRole(operator,'POST','/decisions/review'),true);
   assert.equal(allowedRole(operator,'POST','/decisions/other'),false);
+  for(const role of ['operator','driver']){
+    for(const path of ['/routing/recommendations','/routing/alternatives','/routing/reroute']) assert.equal(allowedRole({role},'POST',path),true);
+    assert.equal(allowedRole({role},'POST','/routing/other'),false);
+  }
   assert.equal(allowedRole(operator,'POST','/optimization/other'),false);
   assert.equal(allowedRole(operator,'POST','/stations/reset'),false);
   assert.equal(allowedRole(operator,'POST','/future-sensitive-endpoint'),false);
