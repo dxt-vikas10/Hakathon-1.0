@@ -219,6 +219,67 @@ async function fetchStationForecast(
 }
 
 
+/** Fetch and validate one common forecast window for all policies. */
+export async function fetchSimulationForecasts(
+    stations, minutes, forecastProvider = getMLForecast
+) {
+    if (!SUPPORTED_HORIZONS.includes(minutes)) {
+        throw new Error("Supported simulation horizons are 30, 60 and 120 minutes");
+    }
+    if (!Array.isArray(stations) || stations.length === 0) {
+        throw new Error("At least one station is required");
+    }
+    if (typeof forecastProvider !== "function") {
+        throw new Error("Invalid forecast provider");
+    }
+    // Retrieve all forecasts concurrently
+
+    const forecasts = await Promise.all(
+
+        stations.map(station =>
+
+            fetchStationForecast(
+
+                station.id,
+
+                minutes,
+
+                forecastProvider
+
+            )
+
+        )
+
+    );
+
+
+    // Ensure all forecasts describe the same time window
+
+    const commonStartTime = parseTimestamp(
+        forecasts[0].forecast_start
+    );
+
+
+    for (const forecast of forecasts) {
+
+        if (
+            parseTimestamp(forecast.forecast_start) !==
+            commonStartTime
+        ) {
+
+            throw new Error(
+                "Forecast time windows do not match across stations"
+            );
+
+        }
+
+    }
+
+
+    return forecasts;
+}
+
+
 // Main live simulation controller
 
 export async function runLiveSimulation({
@@ -276,48 +337,9 @@ export async function runLiveSimulation({
     });
 
 
-    // Retrieve all forecasts concurrently
-
-    const forecasts = await Promise.all(
-
-        stations.map(station =>
-
-            fetchStationForecast(
-
-                station.id,
-
-                minutes,
-
-                forecastProvider
-
-            )
-
-        )
-
+    const forecasts = await fetchSimulationForecasts(
+        stations, minutes, forecastProvider
     );
-
-
-    // Ensure all forecasts describe the same time window
-
-    const commonStartTime = parseTimestamp(
-        forecasts[0].forecast_start
-    );
-
-
-    for (const forecast of forecasts) {
-
-        if (
-            parseTimestamp(forecast.forecast_start) !==
-            commonStartTime
-        ) {
-
-            throw new Error(
-                "Forecast time windows do not match across stations"
-            );
-
-        }
-
-    }
 
 
     // Generate reproducible driver arrival events

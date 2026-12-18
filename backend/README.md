@@ -72,3 +72,49 @@ Restart Vite (`npm run dev`). The frontend will poll `GET /network` every 4 seco
 - Synthetic telemetry permits zero charged batteries; offline stations remain unchanged.
 - Regression suite includes malformed requests and overlapping swap/PATCH requests. `npm test`: 14 passed on Node 22.16.0.
 - Authentication, full simulation lifecycle, actual ML and public deployment are outside this patch.
+
+## Forecast-guided network optimization
+
+`POST /optimization/run` compares a virtual pre-simulation redistribution candidate
+with the original station configuration. It accepts the same `minutes`, `seed`,
+`stations`, and `disruptions` fields as `POST /simulation/run`, plus:
+
+- `maxTransfers`: integer 0–200 (default 3).
+- `trials`: integer 1–10 (default 3; consecutive unsigned 32-bit seeds).
+
+Example (when the backend and Python ML service are running):
+
+```json
+{
+  "minutes": 60,
+  "seed": 42,
+  "maxTransfers": 3,
+  "trials": 5,
+  "stations": [
+    {"id": "S01", "charged": 8, "depleted": 2},
+    {"id": "S02", "charged": 2, "depleted": 8}
+  ],
+  "disruptions": []
+}
+```
+
+The API returns the baseline and candidate initial allocations, a verified virtual
+exchange plan, expected demand per station (with demand surges applied), primary
+trial metrics, and aggregate/per-seed benchmark results. The forecast is fetched
+once per participating station and must cover a common window. Each trial generates
+one driver arrival schedule, uses that exact schedule in both policies, and reports
+its SHA-256 hash for reproducibility. Benchmarks compare unfulfilled arrivals,
+expired requests and queue-minutes lexicographically; ties favor the baseline.
+Regressions are retained rather than filtered out.
+
+The static greedy plan minimizes initially uncovered rounded forecast demand with
+a secondary objective of minimizing transfer count. It is not an optimizer for
+actual simulated service; the paired benchmark can expose a worse candidate.
+Each virtual charged battery exchange is balanced by a depleted battery return,
+preserving inventory counts at every station. Initially offline stations and
+active charging inventories are excluded from the exchange model. No physical
+dispatch, distance/cost optimization, battery compatibility, transfer travel
+time, or field effectiveness is modeled. The forecast data is synthetic.
+
+Run `npm test` to verify plan replay, feasibility, paired seeded benchmarks,
+disruptions, API validation and error responses using deterministic forecast fixtures.

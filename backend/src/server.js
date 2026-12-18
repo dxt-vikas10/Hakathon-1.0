@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { AuthStore, AuthError } from './auth/store.js';
 import { createAuthApi, allowedRole } from './auth/api.js';
+import { createOptimizationApi } from './optimization/optimizationApi.js';
 import {
     createSimulationApi
 } from './digitalTwin/simulationApi.js';
@@ -108,7 +109,9 @@ async function readJsonBody(req) {
 
     simulationApi = createSimulationApi(),
     authRequired = false,
-    mlHealth
+    mlHealth,
+
+    optimizationApi = createOptimizationApi()
 
   }) {
   /** @type {NodeJS.Timeout | null} */
@@ -150,6 +153,13 @@ async function readJsonBody(req) {
       if (pathname === '/service-status' && method === 'GET') {
         if (!auth.user(req)) throw new AuthError(401,'Sign in required.');
         return sendJson(res,200,await auth.serviceStatus(),corsHeaders);
+      }
+      if (pathname === '/optimization' || pathname.startsWith('/optimization/')) {
+        const body = pathname === '/optimization/run' && method === 'POST'
+          ? await readJsonBody(req) : {};
+        const result = await optimizationApi(method, pathname, body);
+        if (result.allow) res.setHeader('Allow', result.allow);
+        return sendJson(res, result.status, result.data, corsHeaders);
       }
 
       // ====================================
@@ -207,6 +217,7 @@ if (
             'GET /alerts',
             'GET /forecast',
             'POST /simulate',
+            'POST /optimization/run',
             'GET /routes',
             'GET /events',
             'GET /ml/health',

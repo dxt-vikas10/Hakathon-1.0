@@ -24,6 +24,7 @@ describe('authentication and service networking',()=>{
   it('rejects anonymous network access and keeps health public',async()=>{
     assert.equal((await fetch(base+'/network')).status,401);
     assert.equal((await fetch(base+'/health')).status,200);
+    assert.equal((await post('/optimization/run',{})).status,401);
   });
   it('prevents role escalation, foreign origins and missing CSRF header',async()=>{
     assert.equal((await post('/auth/signup',{name:'Test',username:'driver1',password,role:'admin'})).status,400);
@@ -52,6 +53,7 @@ describe('authentication and service networking',()=>{
   it('enforces role permissions and exposes authenticated service connectivity',async()=>{
     assert.equal((await fetch(base+'/network',{headers:{Cookie:driverCookie}})).status,200);
     assert.equal((await post('/stations/reset',{},driverCookie)).status,403);
+    assert.equal((await post('/optimization/run',{},driverCookie)).status,403);
     assert.equal((await fetch(base+'/events',{headers:{Cookie:driverCookie}})).status,403);
     const r=await fetch(base+'/service-status',{headers:{Cookie:driverCookie}});
     assert.equal(r.status,200);const data=await r.json();assert.equal(data.ml,'connected');assert.equal(data.sqlite,'connected');assert.equal(data.stations,10);
@@ -62,6 +64,8 @@ describe('authentication and service networking',()=>{
     assert.equal(r.status,200);adminCookie=r.headers.get('set-cookie').split(';')[0];
     assert.equal((await post('/stations/reset',{},adminCookie,allowedOrigin,false)).status,403);
     assert.equal((await post('/stations/reset',{},adminCookie)).status,200);
+    assert.equal((await post('/optimization/run',{maxTransfers:-1},adminCookie,allowedOrigin,false)).status,403);
+    assert.equal((await post('/optimization/run',{maxTransfers:-1},adminCookie)).status,400);
   });
   it('logout revokes session and clears cookie',async()=>{
     const r=await post('/auth/logout',{},driverCookie);assert.equal(r.status,200);
@@ -83,6 +87,8 @@ it('operator is limited to explicit station and simulation operations', async()=
   assert.equal(allowedRole(operator,'PATCH','/stations/S01'),true);
   assert.equal(allowedRole(operator,'POST','/stations/S01/swap'),true);
   assert.equal(allowedRole(operator,'POST','/simulation/run'),true);
+  assert.equal(allowedRole(operator,'POST','/optimization/run'),true);
+  assert.equal(allowedRole(operator,'POST','/optimization/other'),false);
   assert.equal(allowedRole(operator,'POST','/stations/reset'),false);
   assert.equal(allowedRole(operator,'POST','/future-sensitive-endpoint'),false);
 });
