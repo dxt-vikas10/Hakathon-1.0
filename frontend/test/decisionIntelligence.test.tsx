@@ -5,6 +5,8 @@ import OperationsIntelligence from "../src/decisionIntelligence/OperationsIntell
 import { runDecisionReview, type DecisionResponse, type RiskEvidence } from "../src/decisionIntelligence/client";
 import type { VirtualStation } from "../src/services/simulation";
 
+vi.mock("../src/geospatial/StationMap",()=>({default:()=> <div aria-label="Mock station map"/>}));
+
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 const stations: VirtualStation[]=[
@@ -39,6 +41,7 @@ function fixture():DecisionResponse {
         success:true,mode:"synthetic-decision-review",dataSource:"synthetic",horizonMinutes:60,
         forecastStart:"2026-12-18T08:00:00+05:30",seed:42,trialCount:10,queueThreshold:2,maxTransfers:3,
         stationRisks,alerts,
+        allocations:{baseline:stations,candidate:stations.map(s=>({...s,charged:5,depleted:5}))},
         recommendations:{
             network:{action:"review-virtual-redistribution",status:"simulation-supported",
                 title:"Review virtual redistribution candidate",explanation:"Paired evidence",
@@ -74,6 +77,7 @@ it("runs risk review with edited controls and displays evidence and trade-offs",
     expect(await screen.findByRole("heading",{name:"Prioritized early warnings"})).toBeTruthy();
     expect(screen.getByRole("heading",{name:"West · Online station stockout"})).toBeTruthy();
     expect(screen.getByRole("heading",{name:"Review virtual redistribution candidate"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Central → West/})).toBeTruthy();
     expect(screen.getByText("Trade-offs to review")).toBeTruthy();
     expect(screen.getByText(/S01 · Online stockout: 40% → 60%/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Severity"),{target:{value:"critical"}});

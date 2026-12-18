@@ -5,6 +5,8 @@ import NetworkOptimization from "../src/components/NetworkOptimization";
 import { runOptimization } from "../src/services/optimization";
 import type { VirtualStation } from "../src/services/simulation";
 
+vi.mock("../src/geospatial/StationMap",()=>({default:()=> <div aria-label="Mock station map"/>}));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const stations: VirtualStation[] = [
@@ -59,6 +61,8 @@ it("configures and runs a paired benchmark, then clears stale results on edits",
     expect(await screen.findByText("Candidate preferred")).toBeTruthy();
     expect(screen.getByText(/Battery and driver conservation passed/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Virtual exchange plan" })).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Central → West/})).toBeTruthy();
+    expect(screen.getByLabelText("Mock station map")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Transfer budget"), { target: { value: "2" } });
     expect(screen.queryByText("Candidate preferred")).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(2);

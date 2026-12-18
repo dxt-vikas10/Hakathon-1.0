@@ -33,6 +33,14 @@ test('shared forecast fetched once per station and consistent policy and risk ev
         assert.equal(c.simulatedRisk,chosen.riskScore);
     }
     assert.ok(data.decision.trials.every(t=>t.conservationPassed));
+    const {baseline,candidate}=data.decision.allocations;
+    assert.equal(data.decision.recommendations.network.transfersUsed,3);
+    assert.deepEqual(baseline.map(s=>[s.charged,s.depleted]),[[8,2],[2,8]]);
+    assert.deepEqual(candidate.map(s=>[s.charged,s.depleted]),[[5,5],[5,5]]);
+    for(const s of candidate){
+        const risk=data.decision.stationRisks.find(r=>r.stationId===s.id);
+        assert.equal(s.charged,risk.candidate.initialCharged);
+    }
 });
 
 test('zero budget retains baseline and outage makes destination ineligible',async()=>{
@@ -43,6 +51,7 @@ test('zero budget retains baseline and outage makes destination ineligible',asyn
     assert.equal(status,200);
     assert.equal(data.selectedPolicy,'baseline');
     assert.deepEqual(data.routing.selected,data.routing.baseline);
+    assert.deepEqual(data.decision.allocations.baseline,data.decision.allocations.candidate);
     assert.equal(data.routing.selected.excluded.find(s=>s.stationId==='S02').reason,'offline');
     assert.equal(data.routing.evaluation.action,'reroute');
     assert.equal(data.routing.evaluation.activeStationId,'S01');

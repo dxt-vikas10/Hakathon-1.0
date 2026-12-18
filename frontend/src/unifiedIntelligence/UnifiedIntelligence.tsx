@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, BatteryCharging, BrainCircuit, Navigation } from 'lucide-react';
 import { runUnifiedReview, type UnifiedRequest, type UnifiedResult } from './client';
+import OptimizationTransferMap from '../geospatial/OptimizationTransferMap';
 import RoutingMap from '../intelligentRouting/RoutingMap';
 import './unified.css';
 
@@ -39,7 +40,11 @@ function Review({result}:{result:UnifiedResult}) {
             <h3>{network.title}</h3><p className="muted">{network.explanation}</p>
             <div className="ui-cards"><div className="ui-inner"><span>Baseline served</span><strong>{decision.benchmark.baseline.served}</strong></div><div className="ui-inner"><span>Candidate served</span><strong>{decision.benchmark.optimized.served}</strong></div><div className="ui-inner"><span>Regressed trials</span><strong>{decision.benchmark.regressed} / {decision.benchmark.trials}</strong></div></div>
             <h3>Initial virtual exchange candidate</h3>
-            {network.transfers.length?<ul className="ui-list">{network.transfers.map((t,i)=><li key={i}>{label(t.fromStationId)} → {label(t.toStationId)} <strong>{t.batteries} batteries</strong></li>)}</ul>:<p>No transfers proposed.</p>}
+            {decision.allocations ? <OptimizationTransferMap baseline={decision.allocations.baseline}
+                candidate={decision.allocations.candidate} transfers={network.transfers}
+                transfersUsed={network.transfersUsed}
+                demand={Object.fromEntries(decision.stationRisks.map(s=>[s.stationId,s.predictedDemand]))}
+                selectedPolicy={selectedPolicy}/> : <p role="alert">Virtual inventory snapshot unavailable.</p>}
             <p><strong>Allocation used for route review: {chosen}.</strong> {selectedPolicy==='baseline'?'The candidate was not selected.':'A simulated exchange is being reviewed, not executed.'}</p>
         </section>
         <section className="panel">

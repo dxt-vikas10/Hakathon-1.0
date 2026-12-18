@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AlertTriangle, ArrowRight, BatteryCharging, CheckCircle2, Clock, RefreshCw, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock, RefreshCw, ShieldAlert } from "lucide-react";
 import {
     getSimulationStations, type VirtualStation, type SimulationHorizon, type DisruptionType
 } from "../services/simulation";
 import { runDecisionReview, riskTypes, type DecisionResponse, type Severity, type RiskType } from "./client";
+import OptimizationTransferMap from "../geospatial/OptimizationTransferMap";
 import "./operations.css";
 
 const label: Record<RiskType, string> = {
@@ -92,10 +93,12 @@ function Results({ data }: { data: DecisionResponse }) {
                     </small></div>)}
             </div>
             <p className="ops-note">Baseline → evaluated candidate, totals across the same simulated drivers and seeds. Comparing unfulfilled arrivals first, then expired requests and queue-minutes. Ties favor the baseline.</p>
-            {network.transfers.length>0 && <div className="ops-exchanges">
-                <h3>Evaluated candidate exchanges {network.status==="not-supported"?"(not recommended)":""}</h3>
-                {network.transfers.map((t,i)=><div key={i}><BatteryCharging size={17}/><strong>{t.fromStationId} <ArrowRight size={14}/> {t.toStationId}</strong><span>{t.batteries} charged / depleted exchange{t.batteries>1?"s":""}</span></div>)}
-            </div>}
+            {data.allocations ? <OptimizationTransferMap baseline={data.allocations.baseline}
+                candidate={data.allocations.candidate} transfers={network.transfers}
+                transfersUsed={network.transfersUsed}
+                demand={Object.fromEntries(stationRisks.map(s=>[s.stationId,s.predictedDemand]))}
+                selectedPolicy={network.action==="review-virtual-redistribution"?"optimized":"baseline"}/>
+                : <p role="alert">Virtual inventory snapshot unavailable.</p>}
             {(network.regressedTrials>0 || network.deteriorations.length>0) && <div className="ops-tradeoffs" role="note">
                 <strong>Trade-offs to review</strong>
                 <p>{network.regressedTrials} of {data.trialCount} trials regressed.</p>

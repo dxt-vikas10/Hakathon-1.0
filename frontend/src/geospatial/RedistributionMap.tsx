@@ -5,7 +5,7 @@ import StationMap from './StationMap';
 import { RouteSummary, useRouteRequest } from './DriverExperience';
 
 /** Pass optimizer-produced transferPlan here; omit it to preview manually drafted transfers. */
-export default function RedistributionMap({ stations, transferPlan }: { stations: Station[]; transferPlan?: Transfer[] }) {
+export default function RedistributionMap({ stations, transferPlan, inventoryOnly }: { stations: Station[]; transferPlan?: Transfer[]; inventoryOnly?: boolean }) {
   const mapped = useMemo(()=>locateStations(stations),[stations]);
   const [draft,setDraft]=useState<Transfer[]>([]);
   const [from,setFrom]=useState('');
@@ -27,7 +27,7 @@ export default function RedistributionMap({ stations, transferPlan }: { stations
       <label className="geo-field">Batteries<input type="number" min="1" step="1" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
       <button className="primary" disabled={!canAdd} onClick={()=>{setDraft([...draft,{from,to,amount:Number(amount)}]);setActive(draft.length);clear()}}>Add transfer</button>
     </div>}
-    <StationMap stations={mapped} transfers={transfers} activeTransfer={active} onTransfer={index=>{setActive(index);clear()}} route={selected?route:undefined}/>
+    <StationMap inventoryOnly={inventoryOnly} stations={mapped} transfers={transfers} activeTransfer={active} onTransfer={index=>{setActive(index);clear()}} route={selected?route:undefined}/>
     {links.length!==transfers.length&&<p role="status">{transfers.length-links.length} invalid or unmapped transfer(s) not shown.</p>}
     <div className="geo-transfer-list">
       {links.map(({transfer,from,to,index})=><div className="geo-transfer-row" key={index}><button className={'geo-station-row '+(active===index?'geo-selected':'')} aria-pressed={active===index} onClick={()=>{setActive(index);clear()}}><span><strong>{from.name} → {to.name}</strong><small>{transfer.amount} batteries</small></span></button>{!transferPlan&&<button className="secondary" aria-label={`Remove transfer ${index+1}`} onClick={()=>{setDraft(draft.filter((_,i)=>i!==index));setActive(-1);clear()}}>Remove</button>}</div>)}

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, BatteryCharging, FlaskConical, RefreshCw } from "lucide-react";
+import { ArrowRight, FlaskConical, RefreshCw } from "lucide-react";
 import {
     getSimulationStations, type DisruptionType, type SimulationHorizon,
     type VirtualStation
 } from "../services/simulation";
 import { runOptimization, type OptimizationResponse } from "../services/optimization";
+import OptimizationTransferMap from "../geospatial/OptimizationTransferMap";
 import "./NetworkOptimization.css";
 
 const percent = (value: number | null) =>
@@ -45,28 +46,14 @@ function Result({ result }: { result: OptimizationResponse }) {
             })}
             <p className="opt-note">Actual simulated outcomes are shown without suppressing regressions. Preference compares unfulfilled drivers, expired requests, then queue-minutes; ties favor no transfers.</p>
         </section>
-        <div className="opt-columns">
-            <section className="opt-panel">
-                <h2>Initial inventory allocation</h2>
-                <p>Forecast from {result.forecastStart}. Each station keeps its original total inventory.</p>
-                <div className="opt-table-wrap"><table>
-                    <thead><tr><th>Station</th><th>Expected swaps</th><th>Before</th><th>Candidate</th></tr></thead>
-                    <tbody>{plan.baseline.allocation.stations.map(s => {
-                        const next = plan.optimized.allocation.stations.find(n => n.id === s.id);
-                        return <tr key={s.id}><td>{s.name}<small>{s.id}{s.online ? "" : " · offline"}</small></td>
-                            <td>{number(result.demandByStation[s.id])}</td><td>{s.charged}</td><td>{next?.charged ?? "—"}</td></tr>;
-                    })}</tbody>
-                </table></div>
-            </section>
-            <section className="opt-panel">
-                <h2>Virtual exchange plan</h2>
-                <p>Charged battery movement is paired with an equal depleted battery return.</p>
-                {plan.transfers.length ? <ul className="opt-transfers">{plan.transfers.map((t,i) =>
-                    <li key={i}><BatteryCharging size={17}/><span>{t.fromStationId} <ArrowRight size={14}/> {t.toStationId}</span><strong>{t.batteries}</strong></li>
-                )}</ul> : <p className="opt-note">No exchange needed or feasible within the budget.</p>}
-                <p className="opt-note">Instant pre-simulation exchange only. No transport time, costs, compatibility or geographical routing constraints.</p>
-            </section>
-        </div>
+        <section className="opt-panel">
+            <h2>Virtual exchange plan</h2>
+            <p>Forecast from {result.forecastStart}. Instant pre-simulation exchanges only.</p>
+            <OptimizationTransferMap baseline={plan.baseline.allocation.stations}
+                candidate={plan.optimized.allocation.stations} transfers={plan.transfers}
+                transfersUsed={plan.transfersUsed} demand={result.demandByStation}
+                selectedPolicy={benchmark.preferredPolicy}/>
+        </section>
         <section className="opt-panel">
             <h2>Trial evidence</h2>
             <p>Seed {primary.seed} schedule: {primary.arrivalCount} arrivals · SHA-256 {primary.arrivalScheduleHash.slice(0,16)}…</p>
