@@ -44,3 +44,23 @@ body {background:radial-gradient(ellipse at 95% 0%,#1c1933 0%,#0e1320 44%,#0b122
 @media(max-width:1050px) {.energy-hero {padding:24px;min-height:300px}.energy-copy h2{font-size:clamp(44px,5.5vw,68px)}}
 @media(max-width:760px) {.energy-hero{grid-template-columns:1fr;padding:23px 20px 12px}.energy-copy{padding-bottom:0}.energy-copy h2{font-size:58px;margin:15px 0 10px}.energy-visual{max-width:400px;width:100%;margin:auto}.energy-sculpture{max-height:245px}.energy-kicker{font-size:9px;letter-spacing:1px}.energy-motion{font-size:9px;top:9px;right:9px}}
 @media(prefers-reduced-motion:reduce) {.energy-float,.energy-orbits{animation:none!important}.energy-art-inner{transform:none!important;transition:none!important}}
+/* Immersive depth across the workspace. */
+.energy-visual {min-height:300px; display:grid; place-items:center}
+.webgl-stage {width:100%;height:320px;position:relative;cursor:grab;touch-action:pan-y}
+.webgl-stage:active {cursor:grabbing}
+.webgl-stage canvas {display:block;width:100%;height:100%}
+.energy-drag-hint {position:absolute;left:5%;bottom:4%;font-size:10px;letter-spacing:.09em;color:#b9a9ef;pointer-events:none}
+.energy-readout {pointer-events:none}
+.energy-hero {background:radial-gradient(ellipse at 78% 45%,#473080 0%,#281d4c 30%,#17172d 65%,#111824 100%)}
+.energy-hero::after {content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(118deg,transparent 45%,#c3aaff0b 52%,transparent 62%)}
+.shell .metric,.shell .panel {background:linear-gradient(145deg,#1d2338 0%,#151a2b 55%,#121927 100%);border-color:#34344f;box-shadow:inset 0 1px 0 #c6b4ff0c,0 8px 22px #080b1833}
+.shell .metric {transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+.shell .metric:hover {transform:translateY(-5px) perspective(650px) rotateX(3deg);border-color:#7864b7;box-shadow:0 14px 28px #0a071e66,0 0 20px #8d70ff18}
+.shell .metric-icon {box-shadow:inset 0 1px 0 #ffffff24,0 5px 0 #080e1a66}
+.shell .topbar {box-shadow:0 5px 25px #090b1822}
+.shell .nav {transition:background .2s,transform .2s}
+.shell .nav:hover {transform:translateX(3px)}
+.shell .nav.active {background:linear-gradient(120deg,#332750,#211d36);border-color:#57447d}
+.shell .brand-icon {box-shadow:inset 0 1px 0 #ffffff70,0 5px 0 #4a358b,0 9px 20px #8d75ff33}
+@media(max-width:760px) {.energy-visual{min-height:230px}.webgl-stage{height:240px}.energy-drag-hint{bottom:2%}}
+@media(prefers-reduced-motion:reduce) {.shell .metric:hover,.shell .nav:hover{transform:none}}

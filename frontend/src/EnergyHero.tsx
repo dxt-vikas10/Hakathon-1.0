@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ArrowRight, Layers3, Sparkles } from 'lucide-react';
 import './energy-hero.css';
+
+const EnergyScene = lazy(() => import('./EnergyScene'));
 
 type Props = {
   stations: number;
@@ -55,7 +57,6 @@ function BatterySculpture() {
 }
 
 export default function EnergyHero({ stations, charged, onNetwork, onReview }: Props) {
-  const art = useRef<HTMLDivElement>(null);
   const [still, setStill] = useState(false);
   return <section className={`energy-hero ${still?'is-still':''}`} aria-label="SwapNexus network overview">
     <div className="energy-copy">
@@ -67,15 +68,11 @@ export default function EnergyHero({ stations, charged, onNetwork, onReview }: P
         <button type="button" onClick={onReview}><Layers3 size={16}/> Intelligence review</button>
       </div>
     </div>
-    <div className="energy-visual" ref={art}
-      onPointerMove={e=>{
-        if(still || e.pointerType==='touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const r=e.currentTarget.getBoundingClientRect();
-        art.current?.style.setProperty('--tilt-x',`${((e.clientY-r.top)/r.height-.5)*-10}deg`);
-        art.current?.style.setProperty('--tilt-y',`${((e.clientX-r.left)/r.width-.5)*14}deg`);
-      }}
-      onPointerLeave={()=>{art.current?.style.setProperty('--tilt-x','0deg');art.current?.style.setProperty('--tilt-y','0deg')}}>
-      <div className="energy-art-inner"><BatterySculpture/></div>
+    <div className="energy-visual">
+      <Suspense fallback={<BatterySculpture/>}>
+        <EnergyScene paused={still} fallback={<BatterySculpture/>}/>
+      </Suspense>
+      <span className="energy-drag-hint">Drag to rotate · 3D</span>
       <div className="energy-readout"><Sparkles size={14}/><span>{stations} stations <b>·</b> {charged} charged</span></div>
     </div>
     <button className="energy-motion" type="button" onClick={()=>setStill(v=>!v)} aria-pressed={still}>{still?'Resume motion':'Pause motion'}</button>
