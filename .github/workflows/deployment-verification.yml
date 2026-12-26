@@ -1,0 +1,36 @@
+name: Verify full-stack Docker deployment
+on:
+  push:
+    branches: [feature/production-deployment]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'ml-service/**'
+      - 'frontend/**'
+      - 'compose*.yaml'
+      - 'scripts/smoke_deployment.py'
+      - '.github/workflows/deployment-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: swapnexus-ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build and start isolated services
+        run: docker compose up --build -d --wait --wait-timeout 240
+      - name: Verify full-stack connectivity and persistence
+        run: python3 scripts/smoke_deployment.py --restart-backend
+      - name: Collect service logs on failure
+        if: failure()
+        run: docker compose ps && docker compose logs --tail=100 --no-color
+      - name: Clean disposable CI database and containers
+        if: always()
+        run: docker compose down --volumes --remove-orphans
