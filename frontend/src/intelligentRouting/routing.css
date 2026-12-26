@@ -11,3 +11,5 @@
 .idr-map-target{background:#14392f;border:1px solid #326751;color:#6bf0be;padding:6px 10px;border-radius:8px;font-size:12px}
 .idr-map-actions{display:grid;justify-items:start;gap:4px}
 .idr-map-actions p{margin:2px 0}
+
+.idr-preview-note{padding:11px 12px;border-radius:8px;border:1px solid #326751;background:#14392f;color:#b4edd5;font-size:12px;line-height:1.5}.idr-recommended{background:linear-gradient(135deg,#16342e 0%,var(--panel) 60%);border-color:#386f5e}.idr-card-head>div:first-child{min-width:0}.idr-card-head h3{overflow-wrap:anywhere}.idr-score{min-width:84px}.idr-candidate{transition:border-color .2s,box-shadow .2s}.idr-candidate:hover{border-color:#467c69}.idr-active{box-shadow:0 0 22px #61e9b713}@media(max-width:420px){.idr-controls .primary,.idr-controls .secondary,.idr-candidate button{min-height:44px}.idr-card-head{align-items:flex-start}.idr-score small{max-width:95px}}

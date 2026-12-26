@@ -1,0 +1,47 @@
+name: Browser acceptance checks
+on:
+  push:
+    branches: [feature/hackathon-demo-polish]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'ml-service/**'
+      - 'compose*.yaml'
+      - 'scripts/browser_smoke.py'
+      - '.github/workflows/browser-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: swapnexus-browser-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser test tools
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Start disposable full-stack services
+        run: docker compose up --build -d --wait --wait-timeout 240
+      - name: Test desktop and mobile driver flows
+        run: python scripts/browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failure
+          path: browser-failure-*.png
+          if-no-files-found: ignore
+      - name: Collect service logs
+        if: failure()
+        run: docker compose logs --tail=60 --no-color
+      - name: Clean disposable stack
+        if: always()
+        run: docker compose down --volumes --remove-orphans
