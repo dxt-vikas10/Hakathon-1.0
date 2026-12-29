@@ -125,3 +125,15 @@ The seeded synthetic training pipeline selects models using expanding chronologi
 This is a simulation, not a production battery-swapping service. Locality coordinates are approximate; station telemetry and demand are synthetic. Exchange plans do not dispatch batteries, make reservations or update live inventory. Road routes and map tiles depend on external services; the benchmark does not model transport costs, traffic, compatibility or routing benefits. Risk frequencies are empirical simulation evidence, not calibrated probabilities.
 
 Deployment configuration is provided; **final test execution, clean-machine verification, bug fixing, public hosting and demo preparation remain the team's handoff tasks.** No public deployment or production readiness is claimed. See the deployment guide for the required final checks and hosting constraints.
+
+## Station energy planner (BEMS scenario)
+
+The **Energy planner** workspace lets operators and admins compare immediate charging with a cost-aware hourly schedule for a selected station. It estimates grid kWh from pack energy and charging efficiency, caps power at the smaller of site capacity and charger capacity, and reports unmet energy and offline stations. Tariff windows can cross midnight.
+
+Open the dashboard, sign in as an operator or admin, select **Energy planner**, enter the scenario assumptions and choose **Compare schedules**. The backend must be running. Drivers cannot access the planning endpoint.
+
+The API is `POST /energy/plan` with JSON fields `stationId`, `packs`, `packKwh`, `efficiency`, `chargerCount`, `chargerKw`, `siteKw`, `offPeakRate`, `peakRate`, `startHour`, `hours`, `peakStart` and `peakEnd`. Hours are local 24-hour clock values. Rates are INR per grid kWh. Authenticated requests require the existing `X-SwapNexus-Request: 1` header.
+
+This is an advisory simulation using assumed tariffs, pack energy and power limits. The number of uncharged inventory slots is an upper bound, not verified battery availability. The planner assumes constant power and hourly rates, excludes demand charges, taxes and battery ageing, and does not issue charger commands. Connect verified meter and battery telemetry and validate operating constraints before using it for real charging control.
+
+Run the planner tests with `cd backend && npm test` and `cd frontend && npm test`.

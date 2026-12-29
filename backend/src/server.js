@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createEnergyApi } from './energy/api.js';
 import { AuthStore, AuthError } from './auth/store.js';
 import { createAuthApi, allowedRole } from './auth/api.js';
 import { createOptimizationApi } from './optimization/optimizationApi.js';
@@ -122,6 +123,7 @@ async function readJsonBody(req) {
 
   }) {
   /** @type {NodeJS.Timeout | null} */
+  const energyApi = createEnergyApi(db);
   let tickTimer = null;
   if (authRequired && !db.db) throw new Error('Session authentication requires a SQLite database');
   const auth = createAuthApi({store:db.db ? new AuthStore(db.db) : null,config:{...config,authRequired},db,mlHealth});
@@ -156,6 +158,12 @@ async function readJsonBody(req) {
         if (!current) throw new AuthError(401,'Sign in required.');
         if (!allowedRole(current,method,pathname)) throw new AuthError(403,'Insufficient permissions.');
         auth.protectMutation(req,method);
+      }
+      if (pathname === '/energy' || pathname.startsWith('/energy/')) {
+        const body = method === 'POST' ? await readJsonBody(req) : {};
+        const result = energyApi(method, pathname, body);
+        if (result.allow) res.setHeader('Allow', result.allow);
+        return sendJson(res, result.status, result.data, corsHeaders);
       }
       if (pathname === '/service-status' && method === 'GET') {
         if (!auth.user(req)) throw new AuthError(401,'Sign in required.');
@@ -232,6 +240,7 @@ if (
           message: 'SwapNexus AI backend is running',
           endpoints: [
             'GET /health',
+            'POST /energy/plan',
             'GET /network',
             'GET /network/summary',
             'GET /stations',
