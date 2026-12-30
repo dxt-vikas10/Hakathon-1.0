@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createEnergyApi } from './energy/api.js';
+import { createMaintenanceApi } from './maintenance/api.js';
 import { AuthStore, AuthError } from './auth/store.js';
 import { createAuthApi, allowedRole } from './auth/api.js';
 import { createOptimizationApi } from './optimization/optimizationApi.js';
@@ -124,6 +125,7 @@ async function readJsonBody(req) {
   }) {
   /** @type {NodeJS.Timeout | null} */
   const energyApi = createEnergyApi(db);
+  const maintenanceApi = createMaintenanceApi(db);
   let tickTimer = null;
   if (authRequired && !db.db) throw new Error('Session authentication requires a SQLite database');
   const auth = createAuthApi({store:db.db ? new AuthStore(db.db) : null,config:{...config,authRequired},db,mlHealth});
@@ -158,6 +160,12 @@ async function readJsonBody(req) {
         if (!current) throw new AuthError(401,'Sign in required.');
         if (!allowedRole(current,method,pathname)) throw new AuthError(403,'Insufficient permissions.');
         auth.protectMutation(req,method);
+      }
+      if (pathname === '/maintenance' || pathname.startsWith('/maintenance/')) {
+        const body = method === 'POST' || method === 'PATCH' ? await readJsonBody(req) : {};
+        const result = maintenanceApi(method, pathname, body, auth.user(req) || {});
+        if (result.allow) res.setHeader('Allow', result.allow);
+        return sendJson(res, result.status, result.data, corsHeaders);
       }
       if (pathname === '/energy' || pathname.startsWith('/energy/')) {
         const body = method === 'POST' ? await readJsonBody(req) : {};
@@ -240,6 +248,12 @@ if (
           message: 'SwapNexus AI backend is running',
           endpoints: [
             'GET /health',
+            'GET /maintenance/faults',
+            'POST /maintenance/faults',
+            'POST /maintenance/faults/:id/assess',
+            'POST /maintenance/faults/:id/assign',
+            'PATCH /maintenance/faults/:id',
+            'POST /maintenance/faults/:id/verify',
             'POST /energy/plan',
             'GET /network',
             'GET /network/summary',
