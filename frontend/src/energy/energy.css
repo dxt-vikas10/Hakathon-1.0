@@ -1,0 +1,12 @@
+.energy-planner .energy-fields, .energy-planner .energy-stats {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));
+  gap:14px;
+  margin:18px 0;
+}
+.energy-fields label {display:grid; gap:7px; color:var(--muted); font-size:12px}
+.energy-fields input {width:100%; min-width:0; color:#e4edf2; background:#0b1823; border:1px solid var(--border); border-radius:8px; padding:9px 12px}
+.energy-stats>div {display:grid; gap:6px; background:#0b1823; border:1px solid var(--border); border-radius:9px; padding:14px}
+.energy-stats span,.energy-stats small {color:var(--muted); font-size:12px}
+.energy-stats strong {color:var(--mint); font-size:20px}
+.energy-alerts {color:#f2c16a; font-size:13px; line-height:1.6}
