@@ -1,6 +1,8 @@
+import { recoveryBenchmark } from './recoveryBenchmark.js';
+import { stationCoordinate, distanceKm } from '../routing/engine.js';
 import {
   createRecoveryAgents, dispatchAgent, impactAgent, routingAgent,
-  SCENARIOS, slaAgent, telemetryAgent, verificationAgent
+  SCENARIOS, TELEMETRY_MAX_AGE_MS, slaAgent, telemetryAgent, verificationAgent
 } from './recoveryAgents.js';
 
 // Advisory recovery agent. No equipment commands or electrical repair instructions.
@@ -194,11 +196,40 @@ export function createMaintenanceApi(db) {
   };
   const active = () => sql.prepare("SELECT * FROM maintenance_faults WHERE status <> 'closed'").all();
 
+  // Older versions stored case status without a dispatch task. Re-queue for
+  // qualified acknowledgement and a new work record before verification.
+  for (const legacy of active()) {
+    if (!agents.task(legacy.id)) {
+      agents.assign(legacy.id, null, legacy.created_at);
+      sql.prepare("UPDATE maintenance_faults SET status='reported', assignee=NULL WHERE id=?").run(legacy.id);
+      log(legacy.id, 'legacy-requeued', 'recovery-agent', { previousStatus: legacy.status });
+    }
+  }
+
+  const stale = (reading, now = Date.now()) => Boolean(reading &&
+    (reading.observedAt > now || now - reading.observedAt > TELEMETRY_MAX_AGE_MS));
   function tick() {
     const now = Date.now();
-    agents.heartbeat(now); // Only the explicitly simulated telemetry feed is refreshed.
+    for (const station of db.listStations()) {
+      if (stale(agents.reading(station.id), now) && !active().some(f => f.station_id === station.id)) {
+        handle('POST', '/maintenance/faults', {
+          stationId: station.id, category: 'connectivity', severity: 'high',
+          description: 'Simulated telemetry feed is stale.'
+        }, { role: 'operator', id: 'telemetry-agent', name: 'telemetry-agent' });
+      }
+    }
     for (const fault of active()) {
       let task = agents.task(fault.id);
+      if (task?.technicianId && ['pending','acknowledged','in_progress'].includes(task.status) &&
+          !agents.technicians().find(t => t.id === task.technicianId)?.available) {
+        const previous = task.technicianId;
+        agents.assign(fault.id, null, now);
+        sql.prepare("UPDATE maintenance_faults SET assignee=NULL, status='reported', updated_at=? WHERE id=?")
+          .run(now, fault.id);
+        dispatchStatus(fault.id, 'queued');
+        log(fault.id, 'team-unavailable', 'dispatch-agent', { previousTechnicianId: previous, workPaused: true });
+        task = agents.task(fault.id);
+      }
       if (task?.status === 'queued') {
         const station = db.getStation(fault.station_id);
         const category = parse(fault.assessment)?.urgency === 'immediate' ? 'physical_damage' : fault.category;
@@ -221,13 +252,62 @@ export function createMaintenanceApi(db) {
   }
 
   function handle(method, pathname, body = {}, actor = {}) {
+    // Scope every portal action to the identity provisioned by the team.
+    if (actor.role === 'technician') {
+      if (!actor.technicianId) return fail(403, 'Technician scope required.');
+      if (method === 'GET' && pathname === '/maintenance/technician/tasks') {
+        const assigned = active().filter(f => agents.task(f.id)?.technicianId === actor.technicianId);
+        for (const f of assigned) {
+          if (agents.deliver(f.id, Date.now())) log(f.id, 'inbox-delivered', actor.name || actor.id);
+        }
+        const faults = assigned.map(map);
+        return { status: 200, data: { faults } };
+      }
+      const match = pathname.match(/^\/maintenance\/faults\/(\d+)(?:\/(acknowledge))?$/);
+      if (!match || agents.task(Number(match[1]))?.technicianId !== actor.technicianId)
+        return fail(403, 'Task does not belong to this technician.');
+      if (!((method === 'POST' && match[2] === 'acknowledge') || (method === 'PATCH' && !match[2])))
+        return fail(403, 'Technician action unavailable.');
+      return handle(method, pathname, body, { ...actor, role: 'operator' });
+    }
+    if (actor.role === 'partner') {
+      if (!actor.stationId) return fail(403, 'Station scope required.');
+      if (method === 'GET' && pathname === '/maintenance/partner/cases')
+        return { status: 200, data: { stationId: actor.stationId, faults: active().filter(f => f.station_id === actor.stationId).map(map) } };
+      if (method === 'POST' && pathname === '/maintenance/faults') {
+        if (body.stationId && body.stationId !== actor.stationId) return fail(403, 'Station scope mismatch.');
+        return handle(method, pathname, { ...body, stationId: actor.stationId }, { ...actor, role: 'operator' });
+      }
+      const match = pathname.match(/^\/maintenance\/faults\/(\d+)\/checks$/);
+      if (method !== 'POST' || !match || row(Number(match[1]))?.station_id !== actor.stationId)
+        return fail(403, 'Case does not belong to this station.');
+      return handle(method, pathname, body, { ...actor, role: 'operator' });
+    }
     if (!['driver', 'operator', 'admin'].includes(actor.role)) return fail(403, 'Sign in required.');
+    if (pathname === '/maintenance/driver-recommendations' && method === 'POST') {
+      const origin = db.getStation(text(body.originStationId, 80));
+      const coordinate = origin && stationCoordinate(origin);
+      if (!coordinate || !['standard', 'extended'].includes(body.batteryType))
+        return fail(400, 'Valid origin station and battery type required.');
+      const stations = handle.routingStations().filter(s => s.online && s.charged > 0);
+      // Synthetic compatibility profile for the demonstration network.
+      const supports = s => body.batteryType === 'standard' || Number(s.id.slice(1)) % 2 === 0;
+      const ranked = stations.filter(s => supports(s) && stationCoordinate(s)).map(s => {
+        const distance = distanceKm(coordinate, stationCoordinate(s));
+        const travelMinutes = distance / 25 * 60;
+        const queueMinutes = s.queue * 3;
+        return { id: s.id, name: s.name, charged: s.charged, distanceKm: Math.round(distance * 10) / 10,
+          travelMinutes: Math.ceil(travelMinutes), queueMinutes, score: travelMinutes + queueMinutes };
+      }).sort((a,b) => a.score - b.score || b.charged - a.charged || a.id.localeCompare(b.id));
+      return { status: 200, data: { stations: ranked, mode: 'simulation',
+        note: 'Approximate distance, assumed speed and synthetic compatibility. Availability can change.' } };
+    }
     if (pathname === '/maintenance/availability' && method === 'GET') {
       const blocked = new Set(active().map(r => r.station_id));
       const stations = db.listStations();
       for (const station of stations) {
         const reading = agents.reading(station.id);
-        if (reading && telemetryAgent(reading)) blocked.add(station.id);
+        if (reading && (stale(reading) || telemetryAgent(reading))) blocked.add(station.id);
       }
       const available = routingAgent(stations, blocked);
       return { status: 200, data: {
@@ -259,14 +339,27 @@ export function createMaintenanceApi(db) {
       const rows = sql.prepare('SELECT * FROM maintenance_faults').all();
       return { status: 200, data: {
         impact: impactAgent(rows, agents.ackCount(), Date.now()),
+        operations: {
+          criticalOpen: active().filter(f => f.severity === 'critical' || parse(f.assessment)?.urgency === 'immediate').length,
+          slaBreaches: rows.filter(f => agents.task(f.id)?.escalatedAt).length,
+          meanAcknowledgementMinutes: (() => {
+            const times = rows.map(f => agents.task(f.id)).filter(t => t?.acknowledgedAt)
+              .map(t => Math.max(0, t.acknowledgedAt - t.assignedAt) / 60000);
+            return times.length ? Math.round(times.reduce((a,b) => a+b, 0) / times.length * 100) / 100 : null;
+          })()
+        },
         technicians: agents.technicians(),
         telemetry: db.listStations().map(s => ({ stationId: s.id, reading: agents.reading(s.id) })),
         overdue: active().filter(f => agents.task(f.id)?.escalatedAt).map(f => f.id),
-        mode: 'simulation'
+        mode: 'simulation', benchmark: recoveryBenchmark()
       } };
     }
     if (pathname === '/maintenance/simulator/events' && method === 'POST') {
       const station = db.getStation(text(body.stationId, 80));
+      if (station && body.scenario === 'stale') {
+        if (!agents.markStale(station.id, Date.now())) return fail(400, 'Emit a reading before simulating staleness.');
+        return { status: 200, data: { reading: agents.reading(station.id), mode: 'simulation' } };
+      }
       if (!station || !Object.hasOwn(SCENARIOS, body.scenario))
         return fail(400, 'Valid station and simulator scenario required.');
       const scenario = SCENARIOS[body.scenario];
@@ -276,6 +369,24 @@ export function createMaintenanceApi(db) {
         log(existing.id, 'simulated-telemetry', 'telemetry-agent', { scenario: body.scenario });
         if (scenario.category === 'physical_damage') {
           handle('POST', `/maintenance/faults/${existing.id}/checks`, { check: 'damageVisible', result: 'yes' }, actor);
+        } else if (scenario.category && scenario.category !== existing.category) {
+          const previous = parse(existing.assessment);
+          log(existing.id, 'additional-fault', 'telemetry-agent', { category: scenario.category, scenario: body.scenario });
+          if (previous?.urgency !== 'immediate') {
+            const assessment = assessFault({ category: scenario.category,
+              description: `Additional ${body.scenario} detected.`, severity: scenario.severity }, station);
+            assessment.evidence.push(`Previously reported: ${existing.category}`);
+            assessment.alternatives.push(previous?.likelyCause || existing.category);
+            const task = agents.task(existing.id);
+            const roster = agents.technicians().map(t => ({ ...t, load: t.load - Number(t.id === task?.technicianId) }));
+            const tech = dispatchAgent(roster, station, scenario.category);
+            agents.assign(existing.id, tech?.id || null, Date.now());
+            sql.prepare("UPDATE maintenance_faults SET category=?, severity=?, assessment=?, assignee=?, status=?, updated_at=? WHERE id=?")
+              .run(scenario.category, scenario.severity, JSON.stringify(assessment), tech?.name || null,
+                tech ? 'assigned' : 'reported', Date.now(), existing.id);
+            queue(existing.id, assessment);
+            dispatchStatus(existing.id, tech ? 'assigned' : 'queued');
+          }
         }
       } else {
         const fault = telemetryAgent(reading);
@@ -352,7 +463,7 @@ export function createMaintenanceApi(db) {
             const assessment = assessFault({ category: 'physical_damage', description: current.description, severity: 'critical' }, station);
             update('assessment = ?', JSON.stringify(assessment));
             queue(id, assessment);
-            if (['reported', 'assigned'].includes(current.status)) {
+            if (parse(current.assessment)?.urgency !== 'immediate') {
               const previous = agents.task(id);
               const roster = agents.technicians().map(t => ({
                 ...t, load: t.load - Number(t.id === previous?.technicianId)
@@ -390,12 +501,16 @@ export function createMaintenanceApi(db) {
     }
 
     if (action === 'acknowledge' && method === 'POST') {
+      if (!actor.technicianId || agents.task(id)?.technicianId !== actor.technicianId)
+        return fail(403, 'Assigned technician acknowledgement required.');
       if (current.status !== 'assigned' || !agents.acknowledge(id, Date.now()))
         return fail(409, 'An assigned pending task is required.');
-      log(id, 'technician-acknowledged', who, { recordedOnBehalf: true });
+      log(id, 'technician-acknowledged', who, { technicianId: actor.technicianId });
       return result(id);
     }
     if (!action && method === 'PATCH') {
+      if (!actor.technicianId || agents.task(id)?.technicianId !== actor.technicianId)
+        return fail(403, 'Assigned technician must record work transitions.');
       const next = { assigned: 'in_progress', in_progress: 'awaiting_verification' }[current.status];
       if (!next || body.status !== next) return fail(409, 'Invalid workflow transition.');
       if (next === 'awaiting_verification' && !text(body.workNotes, 2000))
@@ -424,13 +539,14 @@ export function createMaintenanceApi(db) {
         return fail(400, 'Record every inspection result.');
       const station = db.getStation(current.station_id);
       const telemetry = verificationAgent(agents.reading(current.station_id), agents.task(id)?.workStartedAt, Date.now());
-      const passed = inspectionKeys.every(k => body.checks[k] === true) && telemetry.passed;
+      const stationReady = Boolean(station?.online && station.charged > 0);
+      const passed = inspectionKeys.every(k => body.checks[k] === true) && telemetry.passed && stationReady;
       return transaction(() => {
         if (!passed) {
           update("status = 'in_progress'");
           agents.restart(id, Date.now());
           dispatchStatus(id, 'in_progress');
-          log(id, 'verification-failed', who, { checks: body.checks, notes, telemetry });
+          log(id, 'verification-failed', who, { checks: body.checks, notes, telemetry, stationReady });
           return result(id);
         }
         update("status = 'closed', inspection_notes = ?, verified_by = ?, closed_at = ?", notes, who, Date.now());
@@ -446,7 +562,7 @@ export function createMaintenanceApi(db) {
     const blocked = new Set(active().map(f => f.station_id));
     return db.listStations().map(station => {
       const reading = agents.reading(station.id);
-      return blocked.has(station.id) || (reading && telemetryAgent(reading))
+      return blocked.has(station.id) || (reading && (stale(reading) || telemetryAgent(reading)))
         ? { ...station, online: false } : station;
     });
   };

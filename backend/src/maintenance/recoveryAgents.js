@@ -70,13 +70,15 @@ export function createRecoveryAgents(sql) {
     CREATE TABLE IF NOT EXISTS recovery_tasks (
       fault_id INTEGER PRIMARY KEY, technician_id TEXT, status TEXT NOT NULL,
       assigned_at INTEGER NOT NULL, due_at INTEGER NOT NULL, acknowledged_at INTEGER,
-      work_started_at INTEGER, escalated_at INTEGER
+      work_started_at INTEGER, escalated_at INTEGER, delivered_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS recovery_advisory_ack (
       fault_id INTEGER NOT NULL, driver_key TEXT NOT NULL, created_at INTEGER NOT NULL,
       PRIMARY KEY (fault_id, driver_key)
     );
   `);
+  if (!sql.prepare("PRAGMA table_info(recovery_tasks)").all().some(c => c.name === 'delivered_at'))
+    sql.exec('ALTER TABLE recovery_tasks ADD COLUMN delivered_at INTEGER');
   const roster = [
     { id: 'T01', name: 'Central electrical team', zone: 'Central', skills: ['power', 'charger'], capacity: 2 },
     { id: 'T02', name: 'Battery service team', zone: 'West', skills: ['battery', 'charger'], capacity: 2 },
@@ -90,14 +92,14 @@ export function createRecoveryAgents(sql) {
   const setAvailable = (id, available) => sql.prepare(
     'UPDATE recovery_technicians SET available=? WHERE id=?'
   ).run(Number(available), id).changes;
-  const heartbeat = now => sql.prepare('UPDATE recovery_telemetry SET observed_at=?').run(now);
+  // Only an actual simulator emission advances observed_at.
   const task = id => {
     const r = sql.prepare('SELECT * FROM recovery_tasks WHERE fault_id = ?').get(id);
     if (!r) return null;
     const tech = allTechnicians().find(t => t.id === r.technician_id);
     return { technicianId: r.technician_id, technician: tech?.name || null, status: r.status,
       assignedAt: r.assigned_at, dueAt: r.due_at, acknowledgedAt: r.acknowledged_at,
-      workStartedAt: r.work_started_at, escalatedAt: r.escalated_at };
+      workStartedAt: r.work_started_at, escalatedAt: r.escalated_at, deliveredAt: r.delivered_at };
   };
   const technicians = () => allTechnicians().map(t => ({
     ...t,
@@ -107,11 +109,14 @@ export function createRecoveryAgents(sql) {
     const r = sql.prepare('SELECT * FROM recovery_telemetry WHERE station_id = ?').get(stationId);
     return r ? { ...JSON.parse(r.reading), observedAt: r.observed_at, source: 'simulator' } : null;
   };
+  const markStale = (stationId, now) => sql.prepare(
+    'UPDATE recovery_telemetry SET observed_at=? WHERE station_id=?'
+  ).run(now - TELEMETRY_MAX_AGE_MS - 1, stationId).changes;
   const record = (stationId, scenario, charged, now) => {
     const s = SCENARIOS[scenario];
     if (!s) throw new Error('Unknown simulator scenario');
     const value = { power: s.power, charger: s.charger, charging: s.charging, safe: s.safe,
-      charged: scenario === 'recovered' ? Math.max(1, charged) : charged };
+      charged };
     sql.prepare(`INSERT INTO recovery_telemetry VALUES (?, ?, ?)
       ON CONFLICT(station_id) DO UPDATE SET reading=excluded.reading, observed_at=excluded.observed_at`)
       .run(stationId, JSON.stringify(value), now);
@@ -121,9 +126,11 @@ export function createRecoveryAgents(sql) {
     sql.prepare(`INSERT INTO recovery_tasks (fault_id, technician_id, status, assigned_at, due_at)
       VALUES (?, ?, CASE WHEN ? IS NULL THEN 'queued' ELSE 'pending' END, ?, ?)
       ON CONFLICT(fault_id) DO UPDATE SET technician_id=excluded.technician_id, status=excluded.status,
-      assigned_at=excluded.assigned_at, due_at=excluded.due_at, acknowledged_at=NULL,
-      work_started_at=NULL, escalated_at=NULL`).run(id, techId, techId, now, now + ACK_SLA_MS);
+      acknowledged_at=NULL, work_started_at=NULL, delivered_at=NULL`).run(id, techId, techId, now, now + ACK_SLA_MS);
   };
+  const deliver = (id, now) => sql.prepare(
+    'UPDATE recovery_tasks SET delivered_at=? WHERE fault_id=? AND delivered_at IS NULL'
+  ).run(now, id).changes;
   const acknowledge = (id, now) => sql.prepare(
     "UPDATE recovery_tasks SET status='acknowledged', acknowledged_at=? WHERE fault_id=? AND status='pending'"
   ).run(now, id).changes;
@@ -142,5 +149,5 @@ export function createRecoveryAgents(sql) {
     return sql.prepare('INSERT OR IGNORE INTO recovery_advisory_ack VALUES (?, ?, ?)').run(id, key, now).changes;
   };
   const ackCount = () => sql.prepare('SELECT COUNT(*) AS n FROM recovery_advisory_ack').get().n;
-  return { task, technicians, setAvailable, heartbeat, reading, record, assign, acknowledge, start, restart, complete, escalate, acknowledgeAdvice, ackCount };
+  return { task, technicians, setAvailable, reading, markStale, record, assign, deliver, acknowledge, start, restart, complete, escalate, acknowledgeAdvice, ackCount };
 }

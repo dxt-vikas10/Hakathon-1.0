@@ -353,6 +353,10 @@ if (
           throw new HttpError(400, 'count must be an integer between 1 and 50');
         }
 
+        const effective = maintenanceApi.routingStations?.().find(s => s.id === stationId);
+        if (effective && !effective.online) {
+          throw new HttpError(409, `Station ${stationId} is unavailable or under maintenance`);
+        }
         const outcome = db.recordSwap(stationId, count);
         if (outcome.status === 'not_found') {
           throw new HttpError(404, `Station ${stationId} not found`);

@@ -7,12 +7,22 @@ export function authOrigins(config) {
 const mutating = method => !['GET','HEAD','OPTIONS'].includes(method);
 export function allowedRole(user, method, path) {
   if (user.role === 'admin') return true;
-  if (user.role === 'driver' && method === 'POST' && path === '/maintenance/advisories/ack') return true;
+  if (user.role === 'technician') return Boolean(user.technicianId) && (
+    (method === 'GET' && path === '/maintenance/technician/tasks') ||
+    (method === 'POST' && /^\/maintenance\/faults\/\d+\/acknowledge$/.test(path)) ||
+    (method === 'PATCH' && /^\/maintenance\/faults\/\d+$/.test(path))
+  );
+  if (user.role === 'partner') return Boolean(user.stationId) && (
+    (method === 'GET' && path === '/maintenance/partner/cases') ||
+    (method === 'POST' && path === '/maintenance/faults') ||
+    (method === 'POST' && /^\/maintenance\/faults\/\d+\/checks$/.test(path))
+  );
+  if (user.role === 'driver' && method === 'POST' && ['/maintenance/advisories/ack','/maintenance/driver-recommendations'].includes(path)) return true;
   if (user.role === 'operator' && (
     (method === 'GET' && path === '/maintenance/operations') ||
     (method === 'PATCH' && /^\/maintenance\/technicians\/[A-Z0-9]+\/availability$/.test(path)) ||
     (method === 'POST' && path === '/maintenance/simulator/events') ||
-    (method === 'POST' && /^\/maintenance\/faults\/\d+\/acknowledge$/.test(path))
+    (method === 'POST' && path === '/maintenance/driver-recommendations')
   )) return true;
   if (method === 'GET' && path === '/maintenance/availability' &&
       ['driver','operator'].includes(user.role)) return true;
