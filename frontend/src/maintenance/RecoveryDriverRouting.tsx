@@ -6,6 +6,18 @@ import './maintenance.css';
 
 type Availability = { stationId: string; available: boolean; alternatives: { id: string; name: string; charged: number }[] };
 
+function isAvailability(value: unknown): value is Availability {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.stationId === 'string' && typeof item.available === 'boolean' &&
+    Array.isArray(item.alternatives) && item.alternatives.every((a: unknown) => {
+      if (!a || typeof a !== 'object') return false;
+      const alt = a as Record<string, unknown>;
+      return typeof alt.id === 'string' && typeof alt.name === 'string' &&
+        typeof alt.charged === 'number' && Number.isFinite(alt.charged) && alt.charged >= 0;
+    });
+}
+
 export default function RecoveryDriverRouting({ stations, initialOrigin }: { stations: Station[]; initialOrigin?: string }) {
   const [availability, setAvailability] = useState<Availability[] | null>(null);
   const [error, setError] = useState('');
@@ -18,8 +30,9 @@ export default function RecoveryDriverRouting({ stations, initialOrigin }: { sta
       try {
         const response = await apiFetch('/maintenance/availability', { signal: AbortSignal.timeout(10000) });
         if (!response.ok) throw new Error('Availability unavailable');
-        const data = await response.json() as { stations: Availability[] };
-        if (!Array.isArray(data.stations)) throw new Error('Invalid availability');
+        const data = await response.json() as { stations?: unknown } | null;
+        if (!data || !Array.isArray(data.stations) || !data.stations.every(isAvailability))
+          throw new Error('Invalid availability');
         if (active) { setAvailability(data.stations); setError(''); }
       } catch {
         if (active) { setAvailability(null); setError('Cannot verify station availability. Routing is paused.'); }
