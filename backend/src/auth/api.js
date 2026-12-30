@@ -7,6 +7,13 @@ export function authOrigins(config) {
 const mutating = method => !['GET','HEAD','OPTIONS'].includes(method);
 export function allowedRole(user, method, path) {
   if (user.role === 'admin') return true;
+  if (user.role === 'driver' && method === 'POST' && path === '/maintenance/advisories/ack') return true;
+  if (user.role === 'operator' && (
+    (method === 'GET' && path === '/maintenance/operations') ||
+    (method === 'PATCH' && /^\/maintenance\/technicians\/[A-Z0-9]+\/availability$/.test(path)) ||
+    (method === 'POST' && path === '/maintenance/simulator/events') ||
+    (method === 'POST' && /^\/maintenance\/faults\/\d+\/acknowledge$/.test(path))
+  )) return true;
   if (method === 'GET' && path === '/maintenance/availability' &&
       ['driver','operator'].includes(user.role)) return true;
   if (['driver','operator'].includes(user.role) && method === 'POST' &&

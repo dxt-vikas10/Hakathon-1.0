@@ -2,6 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createMaintenanceApi, assessFault } from '../src/maintenance/api.js';
+import {
+  ACK_SLA_MS, TELEMETRY_MAX_AGE_MS, dispatchAgent, slaAgent, verificationAgent
+} from '../src/maintenance/recoveryAgents.js';
+
+const operator = { id: 'op', role: 'operator', name: 'Operator' };
+const admin = { id: 'admin', role: 'admin', name: 'Verifier' };
+const driver = { id: 'driver', role: 'driver', name: 'Driver' };
 
 function fixture() {
   const stations = [
@@ -11,77 +18,101 @@ function fixture() {
   ];
   const db = new DatabaseSync(':memory:');
   const api = createMaintenanceApi({ db, getStation: id => stations.find(s => s.id === id), listStations: () => stations });
-  return { db, api, stations };
+  const call = (method, path, body = {}, actor = operator) => api(method, path, body, actor);
+  const simulate = scenario => call('POST', '/maintenance/simulator/events', { stationId: 'S01', scenario });
+  return { db, api, call, simulate, stations };
 }
-const operator = { role: 'operator', name: 'Operator' };
-const admin = { role: 'admin', name: 'Verifier' };
-const driver = { role: 'driver', name: 'Driver' };
-const report = api => api('POST', '/maintenance/faults', {
-  stationId: 'S01', category: 'power', description: 'Power cut reported', severity: 'high'
-}, operator);
 
-test('triage flags hazards without suggesting equipment handling', () => {
+test('triage and dispatch agents prioritize safety and qualified available teams', () => {
   const a = assessFault({ category: 'other', description: 'Smoke visible', severity: 'medium' }, { online: true, charged: 2 });
   assert.equal(a.urgency, 'immediate');
   assert.match(a.safetyNote, /Do not open/);
+  const tech = dispatchAgent([
+    { id: 'A', zone: 'Central', skills: ['power'], load: 1, capacity: 1, available: true },
+    { id: 'B', zone: 'West', skills: ['power'], load: 0, capacity: 2, available: true }
+  ], { zone: 'Central' }, 'power');
+  assert.equal(tech.id, 'B');
 });
 
-test('report, observe, assign, verify, and restore driver availability', () => {
-  const { db, api } = fixture();
+test('telemetry detects a fault and the recovery workflow verifies fresh evidence', () => {
+  const { db, call, simulate } = fixture();
   try {
-    const created = report(api);
-    assert.equal(created.status, 201);
-    const id = created.data.fault.id, base = `/maintenance/faults/${id}`;
-    assert.equal(created.data.fault.assessment.likelyCause, 'Site power interruption');
-    assert.equal(report(api).status, 409);
-    const availability = () => api('GET', '/maintenance/availability', {}, driver).data.stations;
+    assert.equal(simulate('power_outage').status, 200);
+    const fault = call('GET', '/maintenance/faults').data.faults[0];
+    const base = `/maintenance/faults/${fault.id}`;
+    assert.equal(fault.status, 'assigned');
+    assert.equal(fault.task.technicianId, 'T01');
+    assert.equal(fault.assessment.likelyCause, 'Site power interruption');
+    const availability = () => call('GET', '/maintenance/availability', {}, driver).data.stations;
     assert.equal(availability()[0].available, false);
     assert.deepEqual(availability()[0].alternatives.map(s => s.id), ['S02']);
-    assert.equal(api('GET', '/maintenance/faults', {}, driver).status, 403);
-    assert.equal(api('POST', base + '/checks', { check: 'displayVisible', result: 'unknown' }, operator).status, 200);
-    assert.equal(api('PATCH', base, { status: 'awaiting_verification' }, operator).status, 409);
-    assert.equal(api('POST', base + '/assign', { assignee: 'Qualified team' }, operator).status, 200);
-    assert.equal(api('PATCH', base, { status: 'in_progress' }, operator).status, 200);
-    assert.equal(api('PATCH', base, { status: 'awaiting_verification' }, operator).status, 400);
-    assert.equal(api('PATCH', base, { status: 'awaiting_verification', workNotes: 'Inspection completed by team.' }, operator).status, 200);
-    const checks = { powerStable: true, chargerOperational: true, batteryChargeVerified: true, siteSafe: true };
-    const proof = { inspectionNotes: 'Inspection record REF-12', qualifiedInspection: true, checks };
-    assert.equal(api('POST', base + '/verify', proof, operator).status, 403);
-    assert.equal(api('POST', base + '/verify', { inspectionNotes: 'Only notes' }, admin).status, 400);
-    assert.equal(api('POST', base + '/verify', { ...proof, checks: { ...checks, siteSafe: false } }, admin).data.fault.status, 'in_progress');
-    api('PATCH', base, { status: 'awaiting_verification', workNotes: 'Follow-up completed.' }, operator);
-    const closed = api('POST', base + '/verify', proof, admin);
-    assert.equal(closed.data.fault.status, 'closed');
-    assert.ok(closed.data.fault.events.some(e => e.action === 'verification-failed'));
+    assert.equal(call('GET', '/maintenance/faults', {}, driver).status, 403);
+    assert.equal(call('PATCH', base, { status: 'in_progress' }).status, 409);
+    assert.equal(call('POST', base + '/acknowledge').status, 200);
+    assert.equal(call('PATCH', base, { status: 'in_progress' }).status, 200);
+    assert.equal(call('PATCH', base, { status: 'awaiting_verification' }).status, 400);
+    call('PATCH', base, { status: 'awaiting_verification', workNotes: 'Qualified team completed work.' });
+    const proof = { inspectionNotes: 'Inspection REF-12', qualifiedInspection: true,
+      checks: { powerStable: true, chargerOperational: true, batteryChargeVerified: true, siteSafe: true } };
+    assert.equal(call('POST', base + '/verify', proof, operator).status, 403);
+    assert.equal(call('POST', base + '/verify', proof, admin).data.fault.status, 'in_progress');
+    call('PATCH', base, { status: 'awaiting_verification', workNotes: 'Follow-up completed.' });
+    simulate('recovered');
+    const closed = call('POST', base + '/verify', proof, admin).data.fault;
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.task.status, 'completed');
+    assert.ok(closed.events.some(e => e.action === 'verification-failed'));
     assert.equal(availability()[0].available, true);
-    assert.equal(api('POST', base + '/assign', { assignee: 'Other' }, operator).status, 409);
   } finally { db.close(); }
 });
 
-test('invalid reports and incomplete telemetry cannot close a case', () => {
-  const { db, api, stations } = fixture();
+test('stale telemetry and missing work evidence cannot verify', () => {
+  const now = Date.now();
+  const reading = { power: true, charger: true, charging: true, safe: true, charged: 2, observedAt: now - TELEMETRY_MAX_AGE_MS - 1 };
+  assert.equal(verificationAgent(reading, now - 900000, now).passed, false);
+  assert.equal(verificationAgent({ ...reading, observedAt: now }, now + 1, now).passed, false);
+  assert.equal(verificationAgent(null, now, now).passed, false);
+});
+
+test('SLA escalation and advisory acknowledgement are idempotent', () => {
+  const { db, api, call, simulate } = fixture();
   try {
-    assert.equal(api('POST', '/maintenance/faults', { stationId: 'missing' }, operator).status, 400);
-    const id = report(api).data.fault.id, base = `/maintenance/faults/${id}`;
-    api('POST', base + '/assign', { assignee: 'Team' }, operator);
-    api('PATCH', base, { status: 'in_progress' }, operator);
-    api('PATCH', base, { status: 'awaiting_verification', workNotes: 'Work complete' }, operator);
-    stations[0].online = false;
-    const result = api('POST', base + '/verify', {
-      qualifiedInspection: true, inspectionNotes: 'Ref 123',
-      checks: { powerStable: true, chargerOperational: true, batteryChargeVerified: true, siteSafe: true }
-    }, admin);
-    assert.equal(result.data.fault.status, 'in_progress');
+    simulate('charger_fault');
+    const fault = call('GET', '/maintenance/faults').data.faults[0];
+    db.prepare('UPDATE recovery_tasks SET due_at=? WHERE fault_id=?').run(Date.now() - ACK_SLA_MS, fault.id);
+    api.tick(); api.tick();
+    const updated = call('GET', `/maintenance/faults/${fault.id}`).data.fault;
+    assert.equal(updated.events.filter(e => e.action === 'sla-escalated').length, 1);
+    for (let i = 0; i < 2; i++) call('POST', '/maintenance/advisories/ack', { stationId: 'S01' }, driver);
+    assert.equal(call('GET', '/maintenance/operations').data.impact.advisoryAcknowledgements, 1);
   } finally { db.close(); }
 });
 
-test('a hazardous observation escalates the queued response and cannot be downgraded by reassessment', () => {
-  const { db, api } = fixture();
+test('hazards escalate and invalid simulation scenarios are rejected', () => {
+  const { db, call, simulate } = fixture();
   try {
-    const id = report(api).data.fault.id, base = `/maintenance/faults/${id}`;
-    const result = api('POST', base + '/checks', { check: 'damageVisible', result: 'yes' }, operator);
-    assert.equal(result.data.fault.assessment.urgency, 'immediate');
-    assert.equal(result.data.fault.dispatch.team, 'Emergency response desk');
-    assert.equal(api('POST', base + '/assess', {}, operator).data.fault.assessment.urgency, 'immediate');
+    assert.equal(simulate('unknown').status, 400);
+    simulate('safety_alert');
+    const fault = call('GET', '/maintenance/faults').data.faults[0];
+    assert.equal(fault.assessment.urgency, 'immediate');
+    assert.equal(fault.task.technicianId, 'T03');
+    assert.equal(fault.dispatch.team, 'Emergency response desk');
+    assert.equal(call('POST', '/maintenance/simulator/events', { stationId: 'S01', scenario: 'recovered' }, driver).status, 403);
+  } finally { db.close(); }
+});
+
+test('Unavailable teams queue work and affected stations are excluded from routing', () => {
+  const { db, api, call, simulate } = fixture();
+  try {
+    for (const id of ['T01', 'T03']) {
+      assert.equal(call('PATCH', '/maintenance/technicians/' + id + '/availability', { available: false }).status, 200);
+    }
+    simulate('power_outage');
+    const fault = call('GET', '/maintenance/faults').data.faults[0];
+    assert.equal(fault.task.status, 'queued');
+    assert.equal(api.routingStations().find(s => s.id === 'S01').online, false);
+    call('PATCH', '/maintenance/technicians/T01/availability', { available: true });
+    assert.equal(call('POST', '/maintenance/faults/' + fault.id + '/assign', { technicianId: 'T01' }).status, 200);
+    assert.equal(call('PATCH', '/maintenance/technicians/UNKNOWN/availability', { available: true }).status, 404);
   } finally { db.close(); }
 });
