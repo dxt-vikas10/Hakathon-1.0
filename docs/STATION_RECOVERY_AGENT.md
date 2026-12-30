@@ -1,66 +1,91 @@
-# Station Recovery Agent
+# Station Back in Service
 
-An explainable, simulation-backed recovery workflow for the SwapNexus workspace.
-The agents recommend actions and coordinate local records. They never control
-physical equipment or perform repairs.
+SwapNexus coordinates a simulated station incident from detection through qualified
+work and verified closure. The system uses explainable rules and local SQLite
+records. It does not operate equipment or contact real technicians.
 
-## Capabilities
+## Workflow
 
-| Component | Behavior |
-| --- | --- |
-| Telemetry agent | Detects simulated power, charger, battery and safety faults and opens a case. |
-| Triage agent | Records an unconfirmed cause, urgency and safe, non-contact partner observations. |
-| Dispatch agent | Selects an available team by skill, zone and capacity. Unstaffed cases remain queued for manual assignment. |
-| SLA agent | Escalates unacknowledged tasks after five minutes and records the event once. |
-| Routing agent | Excludes open incidents, unhealthy stations and stations without charged stock. Alternatives favor the same zone and available stock. |
-| Verification agent | Requires fresh post-work simulated telemetry and an administrator's qualified-inspection attestation, four passing checks and notes. |
-| Impact dashboard | Shows open and verified cases, mean recovery time, open case minutes and driver advisory acknowledgements. |
+1. An operator emits a simulated fault, or a scoped station partner reports one.
+2. Triage records a hypothesis and safe, non-contact observations. A critical
+   hazard pauses prior work and routes the case to a safety-qualified team.
+3. Dispatch selects a team by skill, zone, availability and capacity. Its
+   authenticated technician sees the assignment in their inbox and accepts it.
+   Inbox retrieval and acknowledgement are recorded separately.
+4. The technician starts work and submits a work summary or a text report.
+   Unavailable teams are replaced or the case remains queued. Reassignment keeps
+   the original incident SLA deadline.
+5. Drivers see compatible alternatives ranked by approximate travel and queue
+   time. The swap endpoint rejects stations under an open incident.
+6. An administrator records qualified inspection results. Closure requires all
+   checks, fresh post-work simulated telemetry and an online station with stock.
+   Failed verification returns the case to work in progress.
 
-The operations dashboard refreshes every 15 seconds. The simulated feed retains its
-last state and refreshes timestamps on each server tick. A driver availability
-snapshot refreshes every 30 seconds. SQLite stores cases, telemetry, assignments,
-acknowledgements and audit events.
+A simulated reading keeps its original timestamp. Stale readings block routing
+and trigger a connectivity case on the next 15-second server tick. Additional
+faults can pause work for retriage. Existing open cases without task records
+are requeued at startup for a new qualified work record.
 
-## Run and test
+## Run locally
 
-Follow the root README for installation and startup. Sign in with the existing
-operator, administrator and driver accounts as appropriate. The backend requires
-a Node version supporting `node:sqlite`.
+Follow the root README and run `python scripts/start.py --setup` for first-time
+setup, then `python scripts/start.py`. Use Node 22.5+ and the Python version
+specified by the launcher.
 
-- Backend tests: `cd backend && npm test`
-- Frontend checks: `cd frontend && npm test && npm run build`
+Provision accounts against the same database used by the backend. The CLI reads
+`AUTH_ACCOUNT_PASSWORD` from the environment. Keep passwords out of source
+control and shell history. Example for a Bash shell
 
-## Five-minute demonstration
+```bash
+cd backend
+read -s -p "Account password: " AUTH_ACCOUNT_PASSWORD; echo
+export AUTH_ACCOUNT_PASSWORD
+npm run provision-user -- operator demo-operator Demo Operator
+npm run provision-user -- admin demo-admin Demo Admin
+AUTH_TECHNICIAN_ID=T01 npm run provision-user -- technician demo-tech Demo Technician
+AUTH_STATION_ID=S01 npm run provision-user -- partner demo-partner Demo Partner
+unset AUTH_ACCOUNT_PASSWORD
+```
 
-1. Open Station recovery as an operator. Emit a power outage for S01 in the telemetry simulator.
-2. Show the generated case, likely cause, assigned team and audit trail. Expand technician workload to change team availability.
-3. Open driver routing in a driver session. Show the excluded station, alternatives and advisory acknowledgement.
-4. Record team acknowledgement, start work and enter the work summary. Request verification.
-5. As admin, try verification before a recovered reading. The case returns to work in progress.
-6. Request verification again after recording the work summary. Emit a recovered reading after work has started, then record the qualified inspection, all four passing checks and evidence. The case closes and the station becomes eligible if its base availability and stock permit.
-7. Review impact metrics and the case audit trail. To demonstrate SLA escalation, leave an unacknowledged task open for more than five minutes.
+Use distinct passwords for real deployments. Public signup creates driver
+accounts only. Technician IDs are T01–T04. Each partner account is scoped to one
+station. Existing account and session records are preserved by the role migration.
 
-## API overview
+## Judge walkthrough
 
-- `POST /maintenance/simulator/events` — operator or admin; stationId and scenario.
-- `GET /maintenance/operations` — operator or admin; simulated telemetry, roster and metrics.
-- `PATCH /maintenance/technicians/:id/availability` — operator or admin; boolean available.
-- `POST /maintenance/faults` — report a fault. `GET /maintenance/faults` lists cases.
-- `POST /maintenance/faults/:id/checks` — record a safe observation.
-- `POST /maintenance/faults/:id/assign` and `/acknowledge` — assign and record team acknowledgement.
-- `PATCH /maintenance/faults/:id` — start work or request verification with workNotes.
-- `POST /maintenance/faults/:id/verify` — admin inspection attestation, notes and checks.
-- `GET /maintenance/availability` — sanitized routing availability and alternatives.
-- `POST /maintenance/advisories/ack` — driver acknowledgement of an incident advisory.
+1. Sign in as operator, open Station maintenance and emit a power outage at S01.
+2. Show the incident, team selection, SLA and audit trail. Attempt a swap through
+   the station API and observe the incident lock.
+3. Sign in as the assigned technician in a separate browser profile. Accept the
+   inbox task, start work and submit a work summary.
+4. Open driver routing in a driver session. Select a battery type and show the
+   distance and queue estimates for compatible alternatives.
+5. As admin, attempt verification without a recovered reading. The case returns
+   to work in progress. Have the technician submit the follow-up work.
+6. Emit a recovered reading after work started. Ensure the base station is online
+   with charged stock, then record all inspection checks and evidence as admin.
+7. Show the verified case, audit history and impact dashboard. The comparison
+   panel exposes the fixed assumptions behind its modeled results.
 
-Existing session authentication and mutation protections apply.
+The simulator also supports charger and battery faults, safety alerts and stale
+readings. Use a previously emitted reading for the stale scenario.
 
-## Limits and production integration
+## Tests
 
-Telemetry, technician roster and dispatch are simulated. Acknowledgement is
-recorded by an operator on the team's behalf. No SMS, technician notification or
-physical repair is performed. Inspection attestation is recorded, not independently
-validated. Case minutes are a proxy for downtime and acknowledgements measure
-engagement, not confirmed visits avoided. Production use needs authenticated device
-telemetry, technician and partner identities, dispatch delivery, independently
-verified inspection evidence and integration with the live routing service.
+- Backend `cd backend && npm test`
+- Frontend `cd frontend && npm test && npm run build`
+
+Tests cover incident locks, scoped access, role migration, SLA preservation,
+reassignment, stale and inconsistent evidence, hazard pauses and recovery.
+
+## Scope and limitations
+
+Telemetry, compatibility profiles, technician teams and travel estimates are
+synthetic. In-app inbox delivery is recorded when the technician fetches it.
+Inspection is an administrator's attestation. The benchmark compares fixed
+assumed dispatch delays under identical travel, repair and inspection durations.
+Modeled visits avoided are illustrative and are not observed field outcomes.
+
+Production deployment needs authenticated device feeds, independently verified
+inspection evidence, real compatibility and road/traffic data, operational
+notification delivery, access reviews and integration with Battery Smart systems.
