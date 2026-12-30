@@ -1,58 +1,66 @@
 # Station Recovery Agent
 
-This extends the existing SwapNexus maintenance workspace. The recovery agent uses
-deterministic, explainable rules over reported symptoms and the network's simulated
-station state. It does not control chargers or perform repairs.
+An explainable, simulation-backed recovery workflow for the SwapNexus workspace.
+The agents recommend actions and coordinate local records. They never control
+physical equipment or perform repairs.
 
-## Workflow
+## Capabilities
 
-1. An operator records a partner's observed symptoms in **Station maintenance**.
-   The API validates the station and prevents duplicate open cases.
-2. The agent creates an unconfirmed cause hypothesis, records evidence and urgency,
-   and queues a suggested service team in SQLite. Hazard observations escalate to
-   the emergency response desk. Follow local emergency procedures when needed.
-3. Partners can record safe, non-contact observations through the operator.
-   No opening equipment, handling damaged batteries or electrical repair is requested.
-4. An operator assigns a qualified technician/team, starts work and records a work
-   summary before requesting verification. Queue entries are local records; no
-   external technician notification is sent.
-5. An administrator records a qualified inspection attestation, notes and four
-   inspection results. Closure also requires the station snapshot to be online
-   with charged stock. Failed checks return the case to work in progress.
-6. Driver routing excludes stations with open cases, offline stations and stations
-   without charged stock. Alternatives are ranked by same zone then charged stock.
-   The snapshot refreshes every 30 seconds; availability is not guaranteed.
-7. Case events persist in SQLite and appear in the audit trail.
+| Component | Behavior |
+| --- | --- |
+| Telemetry agent | Detects simulated power, charger, battery and safety faults and opens a case. |
+| Triage agent | Records an unconfirmed cause, urgency and safe, non-contact partner observations. |
+| Dispatch agent | Selects an available team by skill, zone and capacity. Unstaffed cases remain queued for manual assignment. |
+| SLA agent | Escalates unacknowledged tasks after five minutes and records the event once. |
+| Routing agent | Excludes open incidents, unhealthy stations and stations without charged stock. Alternatives favor the same zone and available stock. |
+| Verification agent | Requires fresh post-work simulated telemetry and an administrator's qualified-inspection attestation, four passing checks and notes. |
+| Impact dashboard | Shows open and verified cases, mean recovery time, open case minutes and driver advisory acknowledgements. |
 
-## Run
+The operations dashboard refreshes every 15 seconds. The simulated feed retains its
+last state and refreshes timestamps on each server tick. A driver availability
+snapshot refreshes every 30 seconds. SQLite stores cases, telemetry, assignments,
+acknowledgements and audit events.
 
-Follow the repository's normal setup in the root README. Use a provisioned operator
-account for reporting and an administrator account for final verification.
-The existing server already mounts the maintenance API. The updated role policy
-allows drivers to read only the sanitized availability endpoint.
+## Run and test
 
-Run the backend tests with `cd backend && npm test`. Run frontend checks with
-`cd frontend && npm test && npm run build` after installing dependencies.
+Follow the root README for installation and startup. Sign in with the existing
+operator, administrator and driver accounts as appropriate. The backend requires
+a Node version supporting `node:sqlite`.
 
-### Demo
+- Backend tests: `cd backend && npm test`
+- Frontend checks: `cd frontend && npm test && npm run build`
 
-Report a power cut for S01, inspect its assessment and queued team, and open
-Driver routing in a driver session to see S01 excluded. Assign a team, start work,
-record the work summary, and request verification. As admin, record inspection
-results and evidence. An unchecked result returns the case to work in progress.
-After all checks pass and the station snapshot is online with charged stock,
-verification closes the case and the station becomes eligible again.
+## Five-minute demonstration
 
-## API additions
+1. Open Station recovery as an operator. Emit a power outage for S01 in the telemetry simulator.
+2. Show the generated case, likely cause, assigned team and audit trail. Expand technician workload to change team availability.
+3. Open driver routing in a driver session. Show the excluded station, alternatives and advisory acknowledgement.
+4. Record team acknowledgement, start work and enter the work summary. Request verification.
+5. As admin, try verification before a recovered reading. The case returns to work in progress.
+6. Request verification again after recording the work summary. Emit a recovered reading after work has started, then record the qualified inspection, all four passing checks and evidence. The case closes and the station becomes eligible if its base availability and stock permit.
+7. Review impact metrics and the case audit trail. To demonstrate SLA escalation, leave an unacknowledged task open for more than five minutes.
 
-- GET /maintenance/availability — sanitized availability and alternatives for signed-in users
-- POST /maintenance/faults/:id/checks — operator observation with check and result
-- POST /maintenance/faults/:id/verify — admin attestation, inspectionNotes and boolean checks
-- PATCH /maintenance/faults/:id — workflow transition; workNotes required for verification request
+## API overview
 
-Existing authentication and mutation request protections apply. The station
-snapshot is synthetic. In production, integrate signed fresh telemetry, an
-authenticated partner/technician role, dispatch delivery and acknowledgements,
-independent inspection evidence and the routing service's availability feed.
-Other routing workspaces retain their existing behavior. A local queue entry is
-not proof that a technician was notified or that a physical repair occurred.
+- `POST /maintenance/simulator/events` — operator or admin; stationId and scenario.
+- `GET /maintenance/operations` — operator or admin; simulated telemetry, roster and metrics.
+- `PATCH /maintenance/technicians/:id/availability` — operator or admin; boolean available.
+- `POST /maintenance/faults` — report a fault. `GET /maintenance/faults` lists cases.
+- `POST /maintenance/faults/:id/checks` — record a safe observation.
+- `POST /maintenance/faults/:id/assign` and `/acknowledge` — assign and record team acknowledgement.
+- `PATCH /maintenance/faults/:id` — start work or request verification with workNotes.
+- `POST /maintenance/faults/:id/verify` — admin inspection attestation, notes and checks.
+- `GET /maintenance/availability` — sanitized routing availability and alternatives.
+- `POST /maintenance/advisories/ack` — driver acknowledgement of an incident advisory.
+
+Existing session authentication and mutation protections apply.
+
+## Limits and production integration
+
+Telemetry, technician roster and dispatch are simulated. Acknowledgement is
+recorded by an operator on the team's behalf. No SMS, technician notification or
+physical repair is performed. Inspection attestation is recorded, not independently
+validated. Case minutes are a proxy for downtime and acknowledgements measure
+engagement, not confirmed visits avoided. Production use needs authenticated device
+telemetry, technician and partner identities, dispatch delivery, independently
+verified inspection evidence and integration with the live routing service.
