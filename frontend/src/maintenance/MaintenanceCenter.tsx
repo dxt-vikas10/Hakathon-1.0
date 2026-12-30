@@ -5,7 +5,7 @@ import './maintenance.css';
 
 type Fault = {
   id:number; stationId:string; category:string; description:string; severity:string;
-  status:string; reporter:string; assignee:string|null; assessment:{label:string;safetyNote:string;possibleChecks:string[]}|null;
+  status:string; reporter:string; assignee:string|null; assessment:{label:string;safetyNote:string;likelyCause:string;confidence:string;partnerChecks:string[];possibleChecks:string[];technicianRequired:boolean;driverImpact:string;recommendedNextStep:string}|null;
   inspectionNotes:string|null; verifiedBy:string|null; createdAt:number;
 };
 const categories=['battery','charger','connectivity','payment','software','physical_damage','other'];
@@ -47,7 +47,7 @@ export default function MaintenanceCenter({userRole}:{userRole:'driver'|'operato
       <h4>{f.category.replace('_',' ')}</h4><p>{f.description}</p>
       <div className="maintenance-meta"><span>Status: <strong>{f.status.replace('_',' ')}</strong></span><span>Reported by {f.reporter}</span></div>
       {f.assignee&&<div className="maintenance-meta">Assigned to <strong>{f.assignee}</strong></div>}
-      {f.assessment&&<div className="maintenance-assessment"><strong>{f.assessment.label}</strong><p>{f.assessment.safetyNote}</p><ul>{f.assessment.possibleChecks.map(x=><li key={x}>{x}</li>)}</ul></div>}
+      {f.assessment&&<div className="maintenance-assessment"><strong>{f.assessment.label}</strong><p><b>Possible cause:</b> {f.assessment.likelyCause}</p><p><b>Confidence:</b> {f.assessment.confidence}</p><p><b>Safe partner checks:</b></p><ul>{f.assessment.partnerChecks.map(x=><li key={x}>{x}</li>)}</ul><p><b>Next step:</b> {f.assessment.recommendedNextStep}</p><p><b>Driver impact:</b> {f.assessment.driverImpact}</p><p>{f.assessment.safetyNote}</p></div>}
       <div className="maintenance-actions">
         {!f.assessment&&<button className="secondary" disabled={busy} onClick={()=>void run(()=>request(`/maintenance/faults/${f.id}/assess`,'POST',{}),'Preliminary triage added.')}>Run AI triage</button>}
         {!['closed','awaiting_verification'].includes(f.status)&&<button className="secondary" disabled={busy} onClick={()=>{const name=window.prompt('Technician name or team:');if(name?.trim())void run(()=>request(`/maintenance/faults/${f.id}/assign`,'POST',{assignee:name.trim()}),'Technician assigned.')}}>Assign technician</button>}
