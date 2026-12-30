@@ -110,6 +110,9 @@ export function createMaintenanceApi(db) {
     }
 
     if (action === 'assign' && method === 'POST') {
+      if (!['reported', 'assigned'].includes(current.status)) {
+        return { status: 409, data: { error: 'Only new or already-assigned reports can be assigned.' } };
+      }
       const assignee = typeof body.assignee === 'string' ? body.assignee.trim() : '';
       if (!assignee || assignee.length > 120) return { status: 400, data: { error: 'A valid assignee is required.' } };
       db.db.prepare("UPDATE maintenance_faults SET assignee = ?, status = 'assigned', updated_at = ? WHERE id = ?")
@@ -119,8 +122,12 @@ export function createMaintenanceApi(db) {
 
     if (!action && method === 'PATCH') {
       const status = body.status;
-      if (!STATUSES.has(status) || status === 'closed') {
-        return { status: 400, data: { error: 'Use a valid workflow status. Closing requires human verification.' } };
+      const nextByCurrent = {
+        assigned: 'in_progress',
+        in_progress: 'awaiting_verification'
+      };
+      if (!STATUSES.has(status) || nextByCurrent[current.status] !== status) {
+        return { status: 409, data: { error: 'Invalid workflow transition. Reports must be assigned, worked, and submitted for verification in order.' } };
       }
       db.db.prepare('UPDATE maintenance_faults SET status = ?, updated_at = ? WHERE id = ?')
         .run(status, now, id);
@@ -128,6 +135,12 @@ export function createMaintenanceApi(db) {
     }
 
     if (action === 'verify' && method === 'POST') {
+      if (actor.role !== 'admin') {
+        return { status: 403, data: { error: 'Only an administrator can record final verification.' } };
+      }
+      if (current.status !== 'awaiting_verification') {
+        return { status: 409, data: { error: 'A report must be awaiting verification before it can be closed.' } };
+      }
       const inspectionNotes = typeof body.inspectionNotes === 'string' ? body.inspectionNotes.trim() : '';
       if (!inspectionNotes || inspectionNotes.length > 2000) {
         return { status: 400, data: { error: 'Qualified inspection notes (1–2000 characters) are required.' } };
