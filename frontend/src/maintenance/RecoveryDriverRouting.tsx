@@ -4,7 +4,7 @@ import type { Station } from '../services/network';
 import DriverExperience from '../geospatial/DriverExperience';
 import './maintenance.css';
 
-type Availability = { stationId: string; available: boolean; alternatives: { id: string; name: string; charged: number }[] };
+type Availability = { stationId: string; available: boolean; incident?: boolean; alternatives: { id: string; name: string; charged: number }[] };
 
 function isAvailability(value: unknown): value is Availability {
   if (!value || typeof value !== 'object') return false;
@@ -18,7 +18,10 @@ function isAvailability(value: unknown): value is Availability {
     });
 }
 
-export default function RecoveryDriverRouting({ stations, initialOrigin }: { stations: Station[]; initialOrigin?: string }) {
+export default function RecoveryDriverRouting({ stations, initialOrigin, canAcknowledge = false }: {
+  stations: Station[]; initialOrigin?: string; canAcknowledge?: boolean;
+}) {
+  const [adviceMessage, setAdviceMessage] = useState('');
   const [availability, setAvailability] = useState<Availability[] | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -42,6 +45,15 @@ export default function RecoveryDriverRouting({ stations, initialOrigin }: { sta
     const timer = window.setInterval(() => void refresh(), 30000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+  async function acknowledge(stationId: string) {
+    try {
+      const response = await apiFetch('/maintenance/advisories/ack', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stationId })
+      });
+      if (!response.ok) throw new Error('Unable to record acknowledgement.');
+      setAdviceMessage('Alternative preference recorded.');
+    } catch { setAdviceMessage('Unable to record acknowledgement.'); }
+  }
   if (!availability) return <p role="status">{error || 'Checking station availability…'}</p>;
   const allowed = new Set(availability.filter(a => a.available).map(a => a.stationId));
   const blocked = availability.filter(a => !a.available);
@@ -50,7 +62,11 @@ export default function RecoveryDriverRouting({ stations, initialOrigin }: { sta
       <strong>Recovery-aware routing</strong>
       <p>Stations with open cases, offline stations and stations without charged batteries are excluded. Availability is a snapshot.</p>
       {blocked.length > 0 && <details><summary>{blocked.length} unavailable station(s) · alternatives</summary>
-        {blocked.map(b => <p key={b.stationId}><b>{b.stationId}</b> — {b.alternatives.map(a => `${a.name} (${a.charged} charged)`).join(' · ') || 'No available alternative recorded'}</p>)}
+        {blocked.map(b => <div key={b.stationId}><p><b>{b.stationId}</b> — {b.alternatives.map(a => `${a.name} (${a.charged} charged)`).join(' · ') || 'No available alternative recorded'}</p>
+          {canAcknowledge && b.incident && b.alternatives.length > 0 &&
+            <button className="secondary" onClick={() => void acknowledge(b.stationId)}>I will use an alternative</button>}
+        </div>)}
+        {adviceMessage && <p role="status">{adviceMessage}</p>}
       </details>}
     </div>
     <DriverExperience stations={stations.filter(s => allowed.has(s.id))} initialOrigin={initialOrigin} />

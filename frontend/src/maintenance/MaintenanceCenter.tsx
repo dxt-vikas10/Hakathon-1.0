@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch } from '../auth/client';
+import { recoveryRequest as request, type Operations, type RecoveryTask, type Technician } from './recoveryClient';
+import RecoveryOperations from './RecoveryOperations';
 import './maintenance.css';
 
 type Assessment = {
@@ -11,6 +12,7 @@ type Fault = {
   status: string; assignee: string | null; assessment: Assessment | null;
   verifiedBy: string | null; inspectionNotes: string | null;
   dispatch?: { team: string; priority: string; status: string } | null;
+  task?: RecoveryTask | null;
   events?: { action: string; actor: string; at: number }[];
 };
 type CheckKey = 'powerStable' | 'chargerOperational' | 'batteryChargeVerified' | 'siteSafe';
@@ -26,21 +28,12 @@ const checks = [
   ['damageVisible', 'Visible damage or smoke'],
   ['batteryAvailable', 'Charged battery shown in dashboard']
 ];
-async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
-  const response = await apiFetch(path, {
-    method, headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error || 'Request failed.');
-  return data as T;
-}
-
-function CaseCard({ fault: f, admin, busy, run }: {
-  fault: Fault; admin: boolean; busy: boolean;
+function CaseCard({ fault: f, admin, busy, run, technicians }: {
+  fault: Fault; admin: boolean; busy: boolean; technicians: Technician[];
   run: (path: string, method: string, body: object) => Promise<void>;
 }) {
-  const [assignee, setAssignee] = useState(f.assignee || '');
+  const [technicianId, setTechnicianId] = useState(f.task?.technicianId || '');
+  useEffect(() => setTechnicianId(f.task?.technicianId || ''), [f.task?.technicianId]);
   const [workNotes, setWorkNotes] = useState('');
   const [notes, setNotes] = useState('');
   const [qualified, setQualified] = useState(false);
@@ -55,6 +48,9 @@ function CaseCard({ fault: f, admin, busy, run }: {
     <h3>{f.category.replaceAll('_', ' ')} fault</h3><p>{f.description}</p>
     <p className="recovery-meta">Status · <strong>{f.status.replaceAll('_', ' ')}</strong>
       {f.assignee && <> · {f.assignee}</>}</p>
+    {f.task && <p className="recovery-meta">Task · {f.task.status} ·
+      Ack due {new Date(f.task.dueAt).toLocaleTimeString()}
+      {f.task.escalatedAt && <strong className="recovery-alert"> · SLA escalated</strong>}</p>}
     {f.dispatch && <p className="recovery-meta">Technician queue · <strong>{f.dispatch.team}</strong> · {f.dispatch.status}</p>}
     {f.assessment && <div className="recovery-assessment">
       <b>Recovery agent · {f.assessment.likelyCause || 'Preliminary assessment'}</b>
@@ -63,7 +59,7 @@ function CaseCard({ fault: f, admin, busy, run }: {
       <p>{f.assessment.safetyNote}</p>
       <ul>{(f.assessment.partnerChecks || f.assessment.possibleChecks).map(c => <li key={c}>{c}</li>)}</ul>
     </div>}
-    {f.status === 'reported' && f.assessment?.urgency !== 'immediate' &&
+    {['reported', 'assigned'].includes(f.status) && f.assessment?.urgency !== 'immediate' &&
       <details><summary>Record safe observations</summary>
         {checks.map(([key, label]) => <label className="recovery-field" key={key}>{label}
           <select defaultValue="" disabled={busy} onChange={e => {
@@ -74,11 +70,18 @@ function CaseCard({ fault: f, admin, busy, run }: {
         </label>)}
       </details>}
     {['reported', 'assigned'].includes(f.status) && <form onSubmit={e => {
-      e.preventDefault(); send('/assign', 'POST', { assignee });
-    }}><label className="recovery-field">Qualified technician or team
-      <input required maxLength={120} value={assignee} onChange={e => setAssignee(e.target.value)} /></label>
-      <button className="secondary" disabled={busy}>Assign technician</button></form>}
-    {f.status === 'assigned' && <button className="primary" disabled={busy}
+      e.preventDefault(); send('/assign', 'POST', { technicianId });
+    }}><label className="recovery-field">Reassign qualified team
+      <select required value={technicianId} onChange={e => setTechnicianId(e.target.value)}>
+        <option value="">Select team</option>
+        {technicians.map(t => <option key={t.id} value={t.id}>{t.name} · {t.load}/{t.capacity}</option>)}
+      </select></label>
+      <button className="secondary" disabled={busy}>Assign team</button></form>}
+    {f.status === 'assigned' && f.task?.status === 'pending' &&
+      <button className="secondary" disabled={busy} onClick={() => send('/acknowledge', 'POST', {})}>
+        Record team acknowledgement
+      </button>}
+    {f.status === 'assigned' && f.task?.status === 'acknowledged' && <button className="primary" disabled={busy}
       onClick={() => send('', 'PATCH', { status: 'in_progress' })}>Start work</button>}
     {f.status === 'in_progress' && <form onSubmit={e => {
       e.preventDefault(); send('', 'PATCH', { status: 'awaiting_verification', workNotes });
@@ -108,6 +111,7 @@ function CaseCard({ fault: f, admin, busy, run }: {
 
 export default function MaintenanceCenter({ userRole }: { userRole: 'driver' | 'operator' | 'admin' }) {
   const [faults, setFaults] = useState<Fault[]>([]);
+  const [operations, setOperations] = useState<Operations | null>(null);
   const [stationId, setStationId] = useState('S01');
   const [category, setCategory] = useState('power');
   const [severity, setSeverity] = useState('medium');
@@ -116,15 +120,25 @@ export default function MaintenanceCenter({ userRole }: { userRole: 'driver' | '
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const load = useCallback(async () => {
-    try { setFaults((await request<{ faults: Fault[] }>('/maintenance/faults')).faults); }
+    try {
+      const [cases, ops] = await Promise.all([
+        request<{ faults: Fault[] }>('/maintenance/faults'),
+        request<Operations>('/maintenance/operations')
+      ]);
+      setFaults(cases.faults); setOperations(ops);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to load cases.'); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 15000);
+    return () => window.clearInterval(timer);
+  }, [load]);
   async function run(path: string, method: string, body: object) {
     setBusy(true); setError(''); setMessage('');
     try {
-      const data = await request<{ fault: Fault }>(path, method, body);
-      setMessage(data.fault.status === 'in_progress' ? 'Work is in progress. Review the audit trail for findings.' : 'Case updated.');
+      const data = await request<{ fault?: Fault }>(path, method, body);
+      setMessage(data.fault?.status === 'in_progress' ? 'Work is in progress. Review the audit trail for findings.' : 'Case updated.');
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Action failed.'); }
     finally { setBusy(false); }
@@ -138,6 +152,7 @@ export default function MaintenanceCenter({ userRole }: { userRole: 'driver' | '
       {['reported', 'assigned', 'in_progress', 'awaiting_verification', 'closed'].map(s =>
         <div key={s}><strong>{faults.filter(f => f.status === s).length}</strong><span>{s.replaceAll('_', ' ')}</span></div>)}
     </div>
+    {operations && <RecoveryOperations operations={operations} busy={busy} run={run} />}
     <form className="recovery-card recovery-form" onSubmit={e => {
       e.preventDefault(); void run('/maintenance/faults', 'POST', { stationId, category, severity, description });
     }}>
@@ -155,6 +170,6 @@ export default function MaintenanceCenter({ userRole }: { userRole: 'driver' | '
     <h3>Recovery cases</h3>
     {!faults.length && <p>No cases reported.</p>}
     <div className="recovery-grid">{faults.map(f => <CaseCard key={f.id} fault={f}
-      admin={userRole === 'admin'} busy={busy} run={run} />)}</div>
+      admin={userRole === 'admin'} busy={busy} run={run} technicians={operations?.technicians || []} />)}</div>
   </div>;
 }

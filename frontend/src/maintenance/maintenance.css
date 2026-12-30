@@ -39,3 +39,7 @@
   .recovery-form { grid-template-columns: 1fr; }
   .recovery-heading { align-items: flex-start; flex-direction: column; }
 }
+.recovery-operations { display: grid; gap: 14px; }
+.recovery-operations .recovery-form { align-items: end; }
+.recovery-operations details summary { cursor: pointer; }
+.recovery-alert { color: #ff9eaa; }

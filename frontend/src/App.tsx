@@ -63,7 +63,7 @@ return <div className="shell"><aside className={mobile?'sidebar open':'sidebar'}
 {page==='Digital twin'&&<DigitalTwin/>}
 {page==='Network optimization'&&<NetworkOptimization/>}
 {page==='Operations intelligence'&&<OperationsIntelligence/>}
-{page==='Driver routing'&&<RecoveryDriverRouting stations={stations} initialOrigin={origin}/>}
+{page==='Driver routing'&&<RecoveryDriverRouting stations={stations} initialOrigin={origin} canAcknowledge={user.role==='driver'}/>}
 {page==='Intelligent routing'&&<IntelligentRouting stations={stations}/> }
 {page==='Unified intelligence'&&<UnifiedIntelligenceView review={review}/>}
 {page==='Service network'&&<ServiceNetwork/>}
