@@ -4,7 +4,7 @@ import './maintenance.css';
 
 type Assessment = {
   label: string; likelyCause?: string; urgency?: string; confidence: string;
-  evidence?: string[]; possibleChecks: string[]; safetyNote: string;
+  evidence?: string[]; possibleChecks: string[]; partnerChecks?: string[]; safetyNote: string;
 };
 type Fault = {
   id: number; stationId: string; category: string; description: string; severity: string;
@@ -61,7 +61,7 @@ function CaseCard({ fault: f, admin, busy, run }: {
       <p>{f.assessment.confidence} {f.assessment.urgency && `· ${f.assessment.urgency} priority`}</p>
       {f.assessment.evidence?.map(e => <small key={e}>{e}</small>)}
       <p>{f.assessment.safetyNote}</p>
-      <ul>{f.assessment.possibleChecks.map(c => <li key={c}>{c}</li>)}</ul>
+      <ul>{(f.assessment.partnerChecks || f.assessment.possibleChecks).map(c => <li key={c}>{c}</li>)}</ul>
     </div>}
     {f.status === 'reported' && f.assessment?.urgency !== 'immediate' &&
       <details><summary>Record safe observations</summary>

@@ -1,6 +1,80 @@
 // Advisory recovery agent. No equipment commands or electrical repair instructions.
 const CATEGORIES = new Set(['battery', 'charger', 'connectivity', 'payment', 'software', 'physical_damage', 'power', 'other']);
 const SEVERITIES = new Set(['low', 'medium', 'high', 'critical']);
+const TRIAGE_GUIDANCE = {
+  battery: {
+    likelyCause: 'Battery pack fault, charging-contact issue, or battery protection state.',
+    confidence: 'low — symptoms need technician confirmation',
+    partnerChecks: [
+      'Record the battery ID and the exact message shown in the station app.',
+      'Note whether the issue affects one battery or multiple batteries.',
+      'Keep any visibly damaged, unusually hot, or leaking battery out of service; do not handle it and contact the operations team.'
+    ],
+    technicianRequired: true
+  },
+  charger: {
+    likelyCause: 'Charger connector, charging module, or charger-side power fault.',
+    confidence: 'low — symptoms need technician confirmation',
+    partnerChecks: [
+      'Record the charger ID and any displayed error code.',
+      'Check the station app for the charger status and note when it last worked.',
+      'Do not open the charger, touch wiring, or attempt an electrical repair.'
+    ],
+    technicianRequired: true
+  },
+  connectivity: {
+    likelyCause: 'Network interruption, router connectivity issue, or station communication fault.',
+    confidence: 'low — symptoms need telemetry confirmation',
+    partnerChecks: [
+      'Check whether the station app reports the station as offline.',
+      'Note whether other devices at the site also appear disconnected.',
+      'Record when connectivity was last known to be working; do not access exposed cabling.'
+    ],
+    technicianRequired: false
+  },
+  payment: {
+    likelyCause: 'Payment gateway, transaction validation, or account configuration issue.',
+    confidence: 'low — requires transaction-log review',
+    partnerChecks: [
+      'Record the transaction time and the non-sensitive error message.',
+      'Check whether the issue affects all users or one transaction.',
+      'Do not collect or share card numbers, PINs, or one-time passwords.'
+    ],
+    technicianRequired: false
+  },
+  software: {
+    likelyCause: 'Station application, firmware, or service configuration issue.',
+    confidence: 'low — requires system-log review',
+    partnerChecks: [
+      'Record the screen message and the time it appeared.',
+      'Check whether the station app shows a pending update or service notice.',
+      'Do not factory-reset equipment or change protected configuration.'
+    ],
+    technicianRequired: true
+  },
+  physical_damage: {
+    likelyCause: 'Physical damage may have affected station or charging equipment.',
+    confidence: 'low — on-site inspection required',
+    partnerChecks: [
+      'Keep people away from the visibly damaged area.',
+      'Record the affected equipment ID and take a photo from a safe distance if possible.',
+      'Do not touch, move, dismantle, or attempt to repair damaged equipment.'
+    ],
+    technicianRequired: true
+  },
+  other: {
+    likelyCause: 'Cause is undetermined from the current report.',
+    confidence: 'insufficient information',
+    partnerChecks: [
+      'Record the exact symptom, affected equipment ID, and when it began.',
+      'Note any error message shown in the station app.',
+      'Do not open equipment or perform electrical checks.'
+    ],
+    technicianRequired: true
+  }
+};
+
+
 const CHECKS = new Set(['displayVisible', 'damageVisible', 'batteryAvailable']);
 const RESULTS = new Set(['yes', 'no', 'unknown']);
 const inspectionKeys = ['powerStable', 'chargerOperational', 'batteryChargeVerified', 'siteSafe'];
@@ -23,11 +97,16 @@ export function assessFault({ category, description, severity }, station) {
     { cause: 'Payment service issue', match: category === 'payment' }
   ].filter(rule => rule.match);
   const urgent = hazard || severity === 'critical';
+  const guidance = TRIAGE_GUIDANCE[category] || TRIAGE_GUIDANCE.other;
   return {
     label: 'Recovery agent · rules-based triage',
     likelyCause: urgent ? 'Potential safety incident' : rules[0]?.cause || 'Unclassified fault',
     alternatives: urgent ? [] : rules.slice(1).map(r => r.cause),
     confidence: 'Unconfirmed hypothesis',
+    partnerChecks: urgent ? ['Keep clear and follow site emergency procedures.'] : guidance.partnerChecks,
+    technicianRequired: urgent || guidance.technicianRequired,
+    driverImpact: 'Treat this station as potentially unavailable until verified. Offer available alternatives.',
+    recommendedNextStep: urgent ? 'Contact the emergency response desk.' : 'Queue qualified service review.',
     evidence: [`Reported category: ${category}`, `Station online: ${station.online}`, `Charged batteries: ${station.charged}`],
     urgency: urgent ? 'immediate' : severity === 'high' || !station.online ? 'high' : 'normal',
     escalation: urgent ? 'Emergency / qualified response' : 'Qualified technician review',
