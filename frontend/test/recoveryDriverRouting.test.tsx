@@ -17,7 +17,9 @@ const stations = [
 
 describe('recovery-aware driver routing', () => {
   it('excludes incident stations and shows alternatives', async () => {
-    vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify({ stations: [
+    vi.mocked(apiFetch).mockImplementation(async path => path === '/maintenance/driver-recommendations'
+      ? new Response(JSON.stringify({ stations: [{ id: 'S02', name: 'West', distanceKm: 2, travelMinutes: 5, queueMinutes: 0 }] }))
+      : new Response(JSON.stringify({ stations: [
       { stationId: 'S01', available: false, alternatives: [{ id: 'S02', name: 'West', charged: 2 }] },
       { stationId: 'S02', available: true, alternatives: [] }
     ] })));

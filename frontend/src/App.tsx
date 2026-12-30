@@ -67,7 +67,7 @@ return <div className="shell"><aside className={mobile?'sidebar open':'sidebar'}
 {page==='Intelligent routing'&&<IntelligentRouting stations={stations}/> }
 {page==='Unified intelligence'&&<UnifiedIntelligenceView review={review}/>}
 {page==='Service network'&&<ServiceNetwork/>}
-{page==='Station maintenance'&&<MaintenanceCenter userRole={user.role}/>}
+{page==='Station maintenance'&&<MaintenanceCenter userRole={user.role === 'admin' ? 'admin' : user.role === 'driver' ? 'driver' : 'operator'}/>}
 </motion.div></AnimatePresence><footer><span>SWAPNEXUS AI · Prototype / {api?'API':'synthetic data'}</span><span><Clock size={13}/> {snapshotReady?'Snapshot updated':'Demo placeholder'} {new Date(snapshot.timestamp).toLocaleTimeString('en-IN')}</span></footer></div></main></div>}
 export default App;
 

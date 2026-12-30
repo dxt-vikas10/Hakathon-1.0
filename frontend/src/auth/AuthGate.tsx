@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Activity, ArrowRight, BatteryCharging, Eye, EyeOff, LockKeyhole, Network, ShieldCheck, Zap } from 'lucide-react';
 import App from '../App';
+import RecoveryPortal from '../maintenance/RecoveryPortal';
 import { ApiError, getSession, signIn, signOut, signUp, type User } from './client';
 import './auth.css';
 
@@ -38,6 +39,7 @@ export default function AuthGate(){
     finally{setBusy(false);}
   }
   if(checking)return <div className="auth-loading" role="status"><Zap size={28}/> Checking session…</div>;
+  if(user && (user.role === 'technician' || user.role === 'partner')) return <RecoveryPortal user={user} onLogout={()=>void logout()}/>;
   if(user)return <><App user={user} onLogout={()=>void logout()} logoutBusy={busy}/>{error&&<div className="auth-session-error" role="alert">{error}</div>}</>;
   return <main className="auth-shell">
     <section className="auth-brand-panel">
@@ -69,7 +71,7 @@ export default function AuthGate(){
           <button type="submit" className="auth-submit" disabled={busy}>{busy?'Please wait…':mode==='login'?'Sign in':'Create account'}<ArrowRight size={18}/></button>
         </form>
         <div className="auth-switch">{mode==='login'?'New to SwapNexus?':'Already have an account?'} <button type="button" disabled={busy} onClick={()=>{setMode(mode==='login'?'signup':'login');setPassword('');setError('')}}>{mode==='login'?'Create driver account':'Sign in'}</button></div>
-        <div className="auth-foot"><ShieldCheck size={16}/> Admin and operator accounts are provisioned by the team.</div>
+        <div className="auth-foot"><ShieldCheck size={16}/> Operator, admin, technician and partner accounts are provisioned by the team.</div>
       </div>
     </section>
   </main>;

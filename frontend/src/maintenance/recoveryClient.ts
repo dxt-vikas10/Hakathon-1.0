@@ -24,6 +24,13 @@ export type Operations = {
   mode: 'simulation'; technicians: Technician[];
   telemetry: { stationId: string; reading: Reading | null }[];
   overdue: number[];
+  operations: { criticalOpen: number; slaBreaches: number; meanAcknowledgementMinutes: number | null };
+  benchmark: {
+    assumptions: Record<string, number>;
+    manual: { acknowledgedAt: number; verifiedAt: number; visitsBeforeAdvisory: number };
+    agent: { acknowledgedAt: number; verifiedAt: number; visitsBeforeAdvisory: number };
+    modeledMinutesSaved: number; modeledVisitsAvoided: number; mode: string;
+  };
   impact: {
     openCases: number; closedCases: number; meanRecoveryMinutes: number | null;
     openDowntimeMinutes: number; advisoryAcknowledgements: number;

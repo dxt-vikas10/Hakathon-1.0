@@ -34,7 +34,6 @@ function CaseCard({ fault: f, admin, busy, run, technicians }: {
 }) {
   const [technicianId, setTechnicianId] = useState(f.task?.technicianId || '');
   useEffect(() => setTechnicianId(f.task?.technicianId || ''), [f.task?.technicianId]);
-  const [workNotes, setWorkNotes] = useState('');
   const [notes, setNotes] = useState('');
   const [qualified, setQualified] = useState(false);
   const [inspection, setInspection] = useState<Record<CheckKey, boolean>>({
@@ -77,17 +76,8 @@ function CaseCard({ fault: f, admin, busy, run, technicians }: {
         {technicians.map(t => <option key={t.id} value={t.id}>{t.name} · {t.load}/{t.capacity}</option>)}
       </select></label>
       <button className="secondary" disabled={busy}>Assign team</button></form>}
-    {f.status === 'assigned' && f.task?.status === 'pending' &&
-      <button className="secondary" disabled={busy} onClick={() => send('/acknowledge', 'POST', {})}>
-        Record team acknowledgement
-      </button>}
-    {f.status === 'assigned' && f.task?.status === 'acknowledged' && <button className="primary" disabled={busy}
-      onClick={() => send('', 'PATCH', { status: 'in_progress' })}>Start work</button>}
-    {f.status === 'in_progress' && <form onSubmit={e => {
-      e.preventDefault(); send('', 'PATCH', { status: 'awaiting_verification', workNotes });
-    }}><label className="recovery-field">Technician work summary
-      <textarea required maxLength={2000} value={workNotes} onChange={e => setWorkNotes(e.target.value)} /></label>
-      <button className="primary" disabled={busy}>Request verification</button></form>}
+    {['assigned', 'in_progress'].includes(f.status) &&
+      <p className="recovery-meta">The assigned technician updates this case from their inbox.</p>}
     {f.status === 'awaiting_verification' && (admin ? <form onSubmit={e => {
       e.preventDefault(); send('/verify', 'POST', { inspectionNotes: notes, qualifiedInspection: qualified, checks: inspection });
     }}>

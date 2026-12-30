@@ -1,5 +1,5 @@
-export type Role = 'driver' | 'operator' | 'admin';
-export type User = {id:string;username:string;name:string;role:Role};
+export type Role = 'driver' | 'operator' | 'admin' | 'technician' | 'partner';
+export type User = {id:string;username:string;name:string;role:Role; technicianId?:string|null; stationId?:string|null};
 export type ServiceStatus = {
   backend:'connected'; sqlite:'connected'|'unavailable'; ml:'connected'|'unavailable';
   stations:number|null; online:number|null; timestamp:number; mode:'synthetic'; authRequired:boolean;
@@ -26,7 +26,7 @@ async function json<T>(endpoint:string,options:RequestInit={}) {
 function post<T>(endpoint:string,body:object) {return json<T>(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
 function validatedUser(data:{user:User}):User {
   const u=data.user;
-  if(!u||typeof u.id!=='string'||typeof u.username!=='string'||typeof u.name!=='string'||!['admin','operator','driver'].includes(u.role))throw new Error('Invalid session response.');
+  if(!u||typeof u.id!=='string'||typeof u.username!=='string'||typeof u.name!=='string'||!['admin','operator','driver','technician','partner'].includes(u.role))throw new Error('Invalid session response.');
   return u;
 }
 export async function getSession(signal?:AbortSignal) { return validatedUser(await json<{user:User}>('/auth/me',{signal})); }

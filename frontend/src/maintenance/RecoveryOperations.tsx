@@ -16,6 +16,9 @@ export default function RecoveryOperations({ operations: ops, busy, run }: {
       <span className="recovery-pill">{ops.overdue.length} SLA escalations</span>
     </div>
     <div className="recovery-stats">
+      <div><strong>{ops.operations.criticalOpen}</strong><span>Critical open</span></div>
+      <div><strong>{ops.operations.slaBreaches}</strong><span>SLA breaches</span></div>
+      <div><strong>{ops.operations.meanAcknowledgementMinutes ?? '—'}</strong><span>Mean acknowledgement (min)</span></div>
       <div><strong>{impact.openCases}</strong><span>Open cases</span></div>
       <div><strong>{impact.closedCases}</strong><span>Verified cases</span></div>
       <div><strong>{impact.meanRecoveryMinutes ?? '—'}</strong><span>Mean recovery (min)</span></div>
@@ -38,7 +41,7 @@ export default function RecoveryOperations({ operations: ops, busy, run }: {
         </label>
         <label className="recovery-field">Scenario
           <select value={scenario} onChange={e => setScenario(e.target.value)}>
-            {['power_outage', 'charger_fault', 'battery_fault', 'safety_alert', 'recovered'].map(s =>
+            {['power_outage', 'charger_fault', 'battery_fault', 'safety_alert', 'recovered', 'stale'].map(s =>
               <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}
           </select>
         </label>
@@ -59,6 +62,15 @@ export default function RecoveryOperations({ operations: ops, busy, run }: {
         )}>{t.available ? 'Set unavailable' : 'Set available'}</button>
       </div>)}
     </details>
+    {ops.benchmark && <details className="recovery-card">
+      <summary>Recovery scenario comparison</summary>
+      <p>Illustrative simulation using fixed assumptions. Results are not measured field performance.</p>
+      <p>Manual · {ops.benchmark.manual.verifiedAt} min to verification</p>
+      <p>Agent · {ops.benchmark.agent.verifiedAt} min to verification</p>
+      <p>Modeled savings · {ops.benchmark.modeledMinutesSaved} min and {ops.benchmark.modeledVisitsAvoided} visits</p>
+      <ul>{Object.entries(ops.benchmark.assumptions).map(([key, value]) =>
+        <li key={key}>{key.replace(/([A-Z])/g, ' $1')} · {value} min</li>)}</ul>
+    </details>}
     <p className="recovery-meta">Driver acknowledgements measure advisory engagement, not confirmed visits avoided.</p>
   </section>;
 }

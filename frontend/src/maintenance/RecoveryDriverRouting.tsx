@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../auth/client';
+import { recoveryRequest } from './recoveryClient';
 import type { Station } from '../services/network';
 import DriverExperience from '../geospatial/DriverExperience';
 import './maintenance.css';
@@ -21,6 +22,25 @@ function isAvailability(value: unknown): value is Availability {
 export default function RecoveryDriverRouting({ stations, initialOrigin, canAcknowledge = false }: {
   stations: Station[]; initialOrigin?: string; canAcknowledge?: boolean;
 }) {
+  const [originId, setOriginId] = useState(initialOrigin || 'S01');
+  const [batteryType, setBatteryType] = useState('standard');
+  const [recommendations, setRecommendations] = useState<{ id: string; name: string; distanceKm: number; travelMinutes: number; queueMinutes: number }[] | null>(null);
+  const [recommendationError, setRecommendationError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setRecommendations(null); setRecommendationError('');
+    recoveryRequest<{ stations: { id: string; name: string; distanceKm: number; travelMinutes: number; queueMinutes: number }[] }>(
+      '/maintenance/driver-recommendations', 'POST', { originStationId: originId, batteryType }
+    ).then(data => { if (active) setRecommendations(data.stations); })
+      .catch(() => { if (active) setRecommendationError('Unable to verify compatible alternatives.'); });
+    const timer = window.setInterval(() => {
+      recoveryRequest<{ stations: { id: string; name: string; distanceKm: number; travelMinutes: number; queueMinutes: number }[] }>(
+        '/maintenance/driver-recommendations', 'POST', { originStationId: originId, batteryType }
+      ).then(data => { if (active) { setRecommendations(data.stations); setRecommendationError(''); } })
+        .catch(() => { if (active) { setRecommendations(null); setRecommendationError('Unable to verify compatible alternatives.'); } });
+    }, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [originId, batteryType]);
   const [adviceMessage, setAdviceMessage] = useState('');
   const [availability, setAvailability] = useState<Availability[] | null>(null);
   const [error, setError] = useState('');
@@ -69,6 +89,24 @@ export default function RecoveryDriverRouting({ stations, initialOrigin, canAckn
         {adviceMessage && <p role="status">{adviceMessage}</p>}
       </details>}
     </div>
-    <DriverExperience stations={stations.filter(s => allowed.has(s.id))} initialOrigin={initialOrigin} />
+    <section className="recovery-card">
+      <h3>Compatible alternatives</h3>
+      <p>Ranked using approximate distance and queue time. Compatibility is simulated.</p>
+      <label className="recovery-field">Starting station
+        <select value={originId} onChange={e => setOriginId(e.target.value)}>
+          {stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </label>
+      <label className="recovery-field">Battery type
+        <select value={batteryType} onChange={e => setBatteryType(e.target.value)}>
+          <option value="standard">Standard</option><option value="extended">Extended</option>
+        </select>
+      </label>
+      {recommendationError && <p role="alert">{recommendationError}</p>}
+      {recommendations && <ol>{recommendations.slice(0, 3).map(r =>
+        <li key={r.id}>{r.name} · {r.distanceKm} km · {r.travelMinutes} min travel · {r.queueMinutes} min queue</li>)}</ol>}
+      {recommendations?.length === 0 && <p>No compatible available station.</p>}
+    </section>
+    {recommendations && <DriverExperience stations={stations.filter(s => allowed.has(s.id) && recommendations.some(r => r.id === s.id))} initialOrigin={initialOrigin} />}
   </>;
 }
