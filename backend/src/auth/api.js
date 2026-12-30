@@ -10,6 +10,9 @@ export function allowedRole(user, method, path) {
   if (['driver','operator'].includes(user.role) && method === 'POST' &&
       ['/routing/recommendations','/routing/alternatives','/routing/reroute'].includes(path)) return true;
   if (user.role === 'operator') {
+    if (path === '/maintenance/faults' && ['GET','POST'].includes(method)) return true;
+    if (/^\\/maintenance\\/faults\\/\\d+$/.test(path) && ['GET','PATCH'].includes(method)) return true;
+    if (/^\\/maintenance\\/faults\\/\\d+\\/(assess|assign)$/.test(path) && method === 'POST') return true;
     if (method === 'GET') return ['/network','/network/summary','/stations','/routes','/alerts','/service-status','/events','/forecast','/ml/health','/ml/forecast','/ml/metrics','/simulation/health','/simulation/stations','/simulation/scenarios'].includes(path) || /^\/stations\/[^/]+$/.test(path);
     if (method === 'PATCH') return /^\/stations\/[^/]+$/.test(path) && path !== '/stations/reset';
     return method === 'POST' && (['/energy/plan','/simulate','/simulation/run','/optimization/run','/decisions/review','/intelligence/review'].includes(path) || /^\/stations\/[^/]+\/swap$/.test(path));
