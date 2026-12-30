@@ -16,7 +16,7 @@ async function request<T>(path:string,method='GET',body?:object):Promise<T>{
   if(!response.ok)throw new Error(data?.error||`Request failed (${response.status})`);
   return data as T;
 }
-export default function MaintenanceCenter(){
+export default function MaintenanceCenter({userRole}:{userRole:'driver'|'operator'|'admin'}){
   const [faults,setFaults]=useState<Fault[]>([]);
   const [stationId,setStationId]=useState('S01');
   const [category,setCategory]=useState('connectivity');
@@ -53,7 +53,7 @@ export default function MaintenanceCenter(){
         {!['closed','awaiting_verification'].includes(f.status)&&<button className="secondary" disabled={busy} onClick={()=>{const name=window.prompt('Technician name or team:');if(name?.trim())void run(()=>request(`/maintenance/faults/${f.id}/assign`,'POST',{assignee:name.trim()}),'Technician assigned.')}}>Assign technician</button>}
         {f.status==='assigned'&&<button className="secondary" disabled={busy} onClick={()=>void run(()=>request(`/maintenance/faults/${f.id}`,'PATCH',{status:'in_progress'}),'Work marked in progress.')}>Start work</button>}
         {f.status==='in_progress'&&<button className="secondary" disabled={busy} onClick={()=>void run(()=>request(`/maintenance/faults/${f.id}`,'PATCH',{status:'awaiting_verification'}),'Sent for qualified inspection.')}>Request verification</button>}
-        {f.status==='awaiting_verification'&&<button className="secondary" disabled={busy} onClick={()=>{const notes=window.prompt('Enter qualified inspection findings and evidence summary:');if(notes?.trim())void run(()=>request(`/maintenance/faults/${f.id}/verify`,'POST',{inspectionNotes:notes.trim()}),'Human verification recorded; fault closed.')}}>Record verification</button>}
+        {f.status==='awaiting_verification'&&userRole==='admin'&&<button className="secondary" disabled={busy} onClick={()=>{const notes=window.prompt('Enter qualified inspection findings and evidence summary:');if(notes?.trim())void run(()=>request(`/maintenance/faults/${f.id}/verify`,'POST',{inspectionNotes:notes.trim()}),'Human verification recorded; fault closed.')}}>Record verification</button>}
       </div>
       {f.verifiedBy&&<p className="maintenance-verified"><ShieldCheck size={14}/> Verified by {f.verifiedBy}</p>}
     </article>)}</div>}
