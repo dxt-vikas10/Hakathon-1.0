@@ -2,6 +2,79 @@ const CATEGORIES = new Set(['battery','charger','connectivity','payment','softwa
 const SEVERITIES = new Set(['low','medium','high','critical']);
 const STATUSES = new Set(['reported','assigned','in_progress','awaiting_verification','closed']);
 
+const TRIAGE_GUIDANCE = {
+  battery: {
+    likelyCause: 'Battery pack fault, charging-contact issue, or battery protection state.',
+    confidence: 'low — symptoms need technician confirmation',
+    partnerChecks: [
+      'Record the battery ID and the exact message shown in the station app.',
+      'Note whether the issue affects one battery or multiple batteries.',
+      'Keep any visibly damaged, unusually hot, or leaking battery out of service; do not handle it and contact the operations team.'
+    ],
+    technicianRequired: true
+  },
+  charger: {
+    likelyCause: 'Charger connector, charging module, or charger-side power fault.',
+    confidence: 'low — symptoms need technician confirmation',
+    partnerChecks: [
+      'Record the charger ID and any displayed error code.',
+      'Check the station app for the charger status and note when it last worked.',
+      'Do not open the charger, touch wiring, or attempt an electrical repair.'
+    ],
+    technicianRequired: true
+  },
+  connectivity: {
+    likelyCause: 'Network interruption, router connectivity issue, or station communication fault.',
+    confidence: 'low — symptoms need telemetry confirmation',
+    partnerChecks: [
+      'Check whether the station app reports the station as offline.',
+      'Note whether other devices at the site also appear disconnected.',
+      'Record when connectivity was last known to be working; do not access exposed cabling.'
+    ],
+    technicianRequired: false
+  },
+  payment: {
+    likelyCause: 'Payment gateway, transaction validation, or account configuration issue.',
+    confidence: 'low — requires transaction-log review',
+    partnerChecks: [
+      'Record the transaction time and the non-sensitive error message.',
+      'Check whether the issue affects all users or one transaction.',
+      'Do not collect or share card numbers, PINs, or one-time passwords.'
+    ],
+    technicianRequired: false
+  },
+  software: {
+    likelyCause: 'Station application, firmware, or service configuration issue.',
+    confidence: 'low — requires system-log review',
+    partnerChecks: [
+      'Record the screen message and the time it appeared.',
+      'Check whether the station app shows a pending update or service notice.',
+      'Do not factory-reset equipment or change protected configuration.'
+    ],
+    technicianRequired: true
+  },
+  physical_damage: {
+    likelyCause: 'Physical damage may have affected station or charging equipment.',
+    confidence: 'low — on-site inspection required',
+    partnerChecks: [
+      'Keep people away from the visibly damaged area.',
+      'Record the affected equipment ID and take a photo from a safe distance if possible.',
+      'Do not touch, move, dismantle, or attempt to repair damaged equipment.'
+    ],
+    technicianRequired: true
+  },
+  other: {
+    likelyCause: 'Cause is undetermined from the current report.',
+    confidence: 'insufficient information',
+    partnerChecks: [
+      'Record the exact symptom, affected equipment ID, and when it began.',
+      'Note any error message shown in the station app.',
+      'Do not open equipment or perform electrical checks.'
+    ],
+    technicianRequired: true
+  }
+};
+
 function mapFault(row) {
   return {
     id: row.id,
@@ -94,15 +167,23 @@ export function createMaintenanceApi(db) {
 
     const now = Date.now();
     if (action === 'assess' && method === 'POST') {
+      const guidance = TRIAGE_GUIDANCE[current.category] || TRIAGE_GUIDANCE.other;
       const assessment = {
-        label: 'AI-assisted preliminary triage',
-        confidence: 'not scored',
+        label: 'Rule-assisted preliminary fault assessment',
+        likelyCause: guidance.likelyCause,
+        confidence: guidance.confidence,
+        partnerChecks: guidance.partnerChecks,
         possibleChecks: [
           'Review station telemetry and recent event history.',
-          'Confirm the reported symptom with an on-site qualified technician.',
+          'Confirm the reported symptom with qualified personnel.',
           'Record findings and supporting evidence before repair approval.'
         ],
-        safetyNote: 'Advisory only. This assessment does not identify a confirmed root cause and is not a repair instruction.'
+        technicianRequired: guidance.technicianRequired,
+        driverImpact: 'Treat this station as potentially unavailable until operations confirms its status. Notify affected drivers and direct them to a confirmed operational nearby station.',
+        recommendedNextStep: guidance.technicianRequired
+          ? 'Assign a qualified technician for inspection.'
+          : 'Review station telemetry and service logs; escalate if the issue persists.',
+        safetyNote: 'Advisory only. This is a preliminary category-based assessment, not a confirmed root cause or repair instruction.'
       };
       db.db.prepare('UPDATE maintenance_faults SET assessment = ?, updated_at = ? WHERE id = ?')
         .run(JSON.stringify(assessment), now, id);
