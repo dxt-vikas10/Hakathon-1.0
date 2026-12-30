@@ -20,6 +20,9 @@ describe('maintenance API', () => {
       const assessment = api('POST', `/maintenance/faults/${id}/assess`);
       assert.equal(assessment.status, 200);
       assert.match(assessment.data.fault.assessment.safetyNote, /Advisory only/);
+      assert.match(assessment.data.fault.assessment.likelyCause, /Network interruption/);
+      assert.ok(assessment.data.fault.assessment.partnerChecks.length >= 2);
+      assert.match(assessment.data.fault.assessment.driverImpact, /potentially unavailable/);
 
       const prematureClose = api('POST', `/maintenance/faults/${id}/verify`, {
         inspectionNotes: 'Inspection completed.'
