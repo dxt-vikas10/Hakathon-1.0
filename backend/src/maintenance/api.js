@@ -26,6 +26,16 @@ function mapFault(row) {
  * it never performs repairs or changes station operating state.
  */
 export function createMaintenanceApi(db) {
+  // Some isolated API tests use a lightweight station-database stub without
+  // exposing the underlying SQLite connection. Keep the rest of the app
+  // bootable in that environment and report maintenance as unavailable.
+  if (!db?.db || typeof db.db.exec !== 'function' || typeof db.db.prepare !== 'function') {
+    return () => ({
+      status: 503,
+      data: { error: 'Maintenance storage is unavailable.' }
+    });
+  }
+
   db.db.exec(`
     CREATE TABLE IF NOT EXISTS maintenance_faults (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
