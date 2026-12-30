@@ -33,6 +33,12 @@ test('Incident lock and scoped technician sessions work over HTTP', async () => 
     assert.ok(fault.task.deliveredAt);
     assert.equal((await post('/maintenance/faults/' + fault.id + '/acknowledge', {}, opCookie)).status, 403);
     assert.equal((await post('/maintenance/faults/' + fault.id + '/acknowledge', {}, techCookie)).status, 200);
+    const startWork = () => fetch(base + '/maintenance/faults/' + fault.id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-SwapNexus-Request': '1', Cookie: techCookie },
+      body: JSON.stringify({ status: 'in_progress' })
+    });
+    const concurrent = await Promise.all([startWork(), startWork()]);
+    assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 409]);
   } finally { await app.stop(); db.close(); }
 });
 
