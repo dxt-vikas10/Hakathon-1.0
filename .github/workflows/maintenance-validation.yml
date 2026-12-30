@@ -1,0 +1,32 @@
+name: Maintenance workflow validation
+
+on:
+  pull_request:
+    paths:
+      - "backend/src/maintenance/**"
+      - "backend/test/maintenance.test.js"
+      - "backend/src/auth/api.js"
+      - ".github/workflows/maintenance-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  maintenance-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Run backend test suite
+        working-directory: backend
+        run: npm test
