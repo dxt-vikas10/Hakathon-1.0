@@ -119,14 +119,18 @@ async function readJsonBody(req) {
     optimizationApi = createOptimizationApi(),
 
     decisionApi = createDecisionApi(),
-    routingApi = createRoutingApi({getStations:()=>db.listStations()}),
+    routingApi,
     unifiedApi = createUnifiedApi()
 
   }) {
   /** @type {NodeJS.Timeout | null} */
   const energyApi = createEnergyApi(db);
   const maintenanceApi = createMaintenanceApi(db);
+  const routing = routingApi ?? createRoutingApi({
+    getStations: () => maintenanceApi.routingStations?.() ?? db.listStations()
+  });
   let tickTimer = null;
+  let recoveryTimer = null;
   if (authRequired && !db.db) throw new Error('Session authentication requires a SQLite database');
   const auth = createAuthApi({store:db.db ? new AuthStore(db.db) : null,config:{...config,authRequired},db,mlHealth});
 
@@ -185,7 +189,7 @@ async function readJsonBody(req) {
       }
       if (pathname === '/routing' || pathname.startsWith('/routing/')) {
         const body = method === 'POST' ? await readJsonBody(req) : {};
-        const result = await routingApi(method, pathname, body);
+        const result = await routing(method, pathname, body);
         if (result.allow) res.setHeader('Allow', result.allow);
         return sendJson(res, result.status, result.data, corsHeaders);
       }
@@ -349,6 +353,10 @@ if (
           throw new HttpError(400, 'count must be an integer between 1 and 50');
         }
 
+        const effective = maintenanceApi.routingStations?.().find(s => s.id === stationId);
+        if (effective && !effective.online) {
+          throw new HttpError(409, `Station ${stationId} is unavailable or under maintenance`);
+        }
         const outcome = db.recordSwap(stationId, count);
         if (outcome.status === 'not_found') {
           throw new HttpError(404, `Station ${stationId} not found`);
@@ -607,6 +615,12 @@ if (
       });
     });
 
+    if (maintenanceApi.tick) {
+      maintenanceApi.tick();
+      recoveryTimer = setInterval(() => maintenanceApi.tick(), 15000);
+      recoveryTimer.unref();
+    }
+
     if (config.autoTick) {
       tickTimer = setInterval(() => {
         db.applyTick();
@@ -622,6 +636,10 @@ if (
   }
 
   async function stop() {
+    if (recoveryTimer) {
+      clearInterval(recoveryTimer);
+      recoveryTimer = null;
+    }
     if (tickTimer) {
       clearInterval(tickTimer);
       tickTimer = null;
@@ -635,3 +653,4 @@ if (
 
   return { server, start, stop, computeStatus };
 }
+

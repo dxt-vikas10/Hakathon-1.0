@@ -13,12 +13,12 @@ import { UnifiedIntelligenceView } from "./unifiedIntelligence/UnifiedIntelligen
 import { useUnifiedReview } from "./unifiedIntelligence/useUnifiedReview";
 import DashboardIntelligence from "./dashboard/DashboardIntelligence";
 import StationMap from "./geospatial/StationMap";
-import DriverExperience from "./geospatial/DriverExperience";
 import RedistributionMap from "./geospatial/RedistributionMap";
 import { locateStations } from "./geospatial/model";
 import type { User } from './auth/client';
 import ServiceNetwork from './auth/ServiceNetwork';
 import MaintenanceCenter from './maintenance/MaintenanceCenter';
+import RecoveryDriverRouting from './maintenance/RecoveryDriverRouting';
 const tabs = [
     {name:'Overview',icon:LayoutDashboard},
     {name:'Station network',icon:Network},
@@ -63,10 +63,11 @@ return <div className="shell"><aside className={mobile?'sidebar open':'sidebar'}
 {page==='Digital twin'&&<DigitalTwin/>}
 {page==='Network optimization'&&<NetworkOptimization/>}
 {page==='Operations intelligence'&&<OperationsIntelligence/>}
-{page==='Driver routing'&&<DriverExperience stations={stations} initialOrigin={origin}/>}
+{page==='Driver routing'&&<RecoveryDriverRouting stations={stations} initialOrigin={origin} canAcknowledge={user.role==='driver'}/>}
 {page==='Intelligent routing'&&<IntelligentRouting stations={stations}/> }
 {page==='Unified intelligence'&&<UnifiedIntelligenceView review={review}/>}
 {page==='Service network'&&<ServiceNetwork/>}
-{page==='Station maintenance'&&<MaintenanceCenter userRole={user.role}/>}
+{page==='Station maintenance'&&<MaintenanceCenter userRole={user.role === 'admin' ? 'admin' : user.role === 'driver' ? 'driver' : 'operator'}/>}
 </motion.div></AnimatePresence><footer><span>SWAPNEXUS AI · Prototype / {api?'API':'synthetic data'}</span><span><Clock size={13}/> {snapshotReady?'Snapshot updated':'Demo placeholder'} {new Date(snapshot.timestamp).toLocaleTimeString('en-IN')}</span></footer></div></main></div>}
 export default App;
+

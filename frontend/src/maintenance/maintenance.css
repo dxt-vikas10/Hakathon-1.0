@@ -1,1 +1,47 @@
-.maintenance-page{display:grid;gap:18px}.maintenance-intro,.maintenance-list-head{display:flex;align-items:center;justify-content:space-between;gap:16px}.maintenance-intro h2{font-size:25px;margin:8px 0}.maintenance-intro p,.maintenance-list-head p{color:var(--muted);font-size:13px;margin:0}.maintenance-kicker{display:flex;align-items:center;gap:7px;color:var(--mint);font-size:10px;letter-spacing:1.4px;font-weight:800}.maintenance-safety{display:flex;align-items:flex-start;gap:10px;padding:14px 16px;border:1px solid #6b5730;background:#2a2418;border-radius:10px;color:#f1d59a;font-size:12px;line-height:1.6}.maintenance-safety svg{flex-shrink:0}.maintenance-panel,.maintenance-card,.maintenance-empty{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}.maintenance-panel h3,.maintenance-list-head h3{display:flex;align-items:center;gap:9px;margin:0 0 15px;font-size:15px}.maintenance-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.maintenance-form label{display:grid;gap:7px;color:#a9bbc7;font-size:12px}.maintenance-form input,.maintenance-form select,.maintenance-form textarea{width:100%;background:#0a1721;color:#e4edf2;border:1px solid var(--border);border-radius:7px;padding:10px}.maintenance-description{grid-column:1/-1}.maintenance-form textarea{min-height:78px;resize:vertical}.maintenance-form button{justify-self:start}.maintenance-error,.maintenance-success{font-size:13px;padding:10px 12px;border-radius:8px}.maintenance-error{background:#351d25;color:#ff9baa}.maintenance-success{background:#17342c;color:#8bf0c9}.maintenance-list-head h3{margin:0 0 4px}.maintenance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.maintenance-card-top,.maintenance-meta,.maintenance-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.maintenance-id{font-size:10px;color:var(--muted);letter-spacing:1px;font-weight:800}.maintenance-severity{font-size:10px;text-transform:uppercase;padding:4px 8px;border-radius:20px;background:#243441;color:#b9cbd6}.maintenance-severity.high,.maintenance-severity.critical{background:#3c222b;color:#ff9eaa}.maintenance-card h4{font-size:15px;text-transform:capitalize;margin:14px 0 6px}.maintenance-card>p{font-size:13px;color:#c4d1da;line-height:1.55}.maintenance-meta{justify-content:flex-start;color:var(--muted);font-size:11px;margin:8px 0}.maintenance-meta strong{color:#dce8ef}.maintenance-assessment{margin-top:12px;padding:12px;border:1px solid #285244;border-radius:8px;background:#102b27;font-size:11px;color:#b6d7ca}.maintenance-assessment p{line-height:1.5}.maintenance-assessment ul{padding-left:18px;line-height:1.6}.maintenance-actions{justify-content:flex-start;margin-top:13px}.maintenance-actions button{font-size:11px;padding:8px 10px}.maintenance-verified{display:flex;align-items:center;gap:6px;color:var(--mint);font-size:11px}.maintenance-empty{color:var(--muted);font-size:13px}@media(max-width:850px){.maintenance-grid{grid-template-columns:1fr}.maintenance-form{grid-template-columns:1fr 1fr}}@media(max-width:560px){.maintenance-intro{align-items:flex-start;flex-direction:column}.maintenance-form{grid-template-columns:1fr}.maintenance-description{grid-column:auto}}
+.recovery-page { display: grid; gap: 18px; }
+.recovery-heading, .recovery-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.recovery-heading h2, .recovery-card h3 { margin: 6px 0; }
+.recovery-heading p, .recovery-meta { color: var(--muted, #94a3b8); }
+.recovery-tag { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--mint, #55e9b3); }
+.recovery-banner, .recovery-assessment { padding: 14px; border: 1px solid #396451; border-radius: 10px; background: #132c26; color: #c6e8d8; font-size: 13px; line-height: 1.55; }
+.recovery-banner p, .recovery-assessment p { margin: 6px 0; }
+.recovery-assessment small { display: block; color: #a5c8ba; }
+.recovery-assessment ul { padding-left: 20px; }
+.recovery-stats, .recovery-grid, .recovery-form { display: grid; gap: 12px; }
+.recovery-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.recovery-stats > div, .recovery-card { background: var(--panel, #11212c); border: 1px solid var(--border, #29404e); border-radius: 12px; padding: 16px; }
+.recovery-stats strong, .recovery-stats span { display: block; }
+.recovery-stats strong { font-size: 26px; }
+.recovery-stats span, .recovery-meta { font-size: 12px; text-transform: capitalize; }
+.recovery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.recovery-card { min-width: 0; }
+.recovery-card p, .recovery-card li { line-height: 1.5; overflow-wrap: anywhere; }
+.recovery-card h3 { text-transform: capitalize; }
+.recovery-card form, .recovery-card details, .recovery-card > button { margin-top: 14px; }
+.recovery-card summary { cursor: pointer; color: var(--mint, #55e9b3); }
+.recovery-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.recovery-form h3, .recovery-wide { grid-column: 1 / -1; }
+.recovery-form button { justify-self: start; }
+.recovery-field { display: grid; gap: 6px; margin: 8px 0; font-size: 12px; }
+.recovery-field input, .recovery-field select, .recovery-field textarea {
+  width: 100%; padding: 10px; border: 1px solid var(--border, #29404e); border-radius: 7px;
+  background: #0a1721; color: #e4edf2;
+}
+.recovery-field textarea { min-height: 70px; resize: vertical; }
+.recovery-check { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 13px; }
+.recovery-pill { padding: 4px 9px; border-radius: 20px; background: #273b48; font-size: 11px; text-transform: uppercase; }
+.recovery-pill.high, .recovery-pill.critical { background: #40232b; color: #ff9eaa; }
+@media (max-width: 850px) {
+  .recovery-grid { grid-template-columns: 1fr; }
+  .recovery-stats { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 560px) {
+  .recovery-form { grid-template-columns: 1fr; }
+  .recovery-heading { align-items: flex-start; flex-direction: column; }
+}
+.recovery-operations { display: grid; gap: 14px; }
+.recovery-operations .recovery-form { align-items: end; }
+.recovery-operations details summary { cursor: pointer; }
+.recovery-alert { color: #ff9eaa; }
+.portal-page { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.portal-page li { line-height: 1.6; }
